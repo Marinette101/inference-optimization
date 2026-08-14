@@ -1,0 +1,1528 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU">
+      
+      
+        <meta name="author" content="linghuanym">
+      
+      
+        <link rel="canonical" href="https://marinette101.github.io/inference-optimization/zh/09_confidential_computing/">
+      
+      
+        <link rel="prev" href="../08_speculative_decoding/">
+      
+      
+        <link rel="next" href="../10_disaggregated_serving/">
+      
+      
+        
+          <link rel="alternate" href="../../09_confidential_computing/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>笔记 9 - 机密计算的开销落在哪里 - LLM Inference Performance & Cost Optimization</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/custom.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#9" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../" title="LLM Inference Performance &amp; Cost Optimization" class="md-header__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            LLM Inference Performance & Cost Optimization
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              笔记 9 - 机密计算的开销落在哪里
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../09_confidential_computing/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/vllm-project/vllm" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="LLM Inference Performance &amp; Cost Optimization" class="md-nav__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    LLM Inference Performance & Cost Optimization
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/vllm-project/vllm" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    问题陈述与课程大纲
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_prefill_vs_decode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 1 - Prefill 与 Decode：两台不同的机器
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_batching/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 2 - 批处理：吞吐/延迟曲面
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_kv_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 3 - KV Cache：真正的容量约束
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../04_diagnostic_playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 4 - 诊断手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../05_quantization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 5 - 量化：每一种到底买到了什么
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../06_attention_kernels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 6 - 注意力内核：FlashAttention 与在线 Softmax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../07_parallelism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 7 - 面向服务的并行策略
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../08_speculative_decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 8 - 投机解码
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 9 - 机密计算的开销落在哪里
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 9 - 机密计算的开销落在哪里
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第一部分：机密计算到底做了什么
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二部分：按阶段拆解成本
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第二部分：按阶段拆解成本">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-pcie" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 各阶段跨越 PCIe 边界的数据量
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 模型加载是那个例外，而且不是个小例外
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-attestation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 Attestation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cpu-pinning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第三部分：对 CPU Pinning 空结果的压力测试
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第三部分：对 CPU Pinning 空结果的压力测试">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 我原本的假设
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 它正确的地方
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 它不完整的地方
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4 必须排除的替代解释
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.5 唯一能让它无懈可击的补充：阳性对照
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#36-pinning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.6 Pinning 会显现的场景
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常见追问
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../10_disaggregated_serving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 10 - Prefill/Decode 分离式服务
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../11_cost_modeling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 11 - 成本建模
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../12_hands_on_lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 12 - 动手实验手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_numbers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 A - 必须背下来的数字
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_interview_checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 B - 面试就绪自查清单
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_reading_list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 C - 一手资料阅读清单
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第一部分：机密计算到底做了什么
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二部分：按阶段拆解成本
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第二部分：按阶段拆解成本">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-pcie" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 各阶段跨越 PCIe 边界的数据量
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 模型加载是那个例外，而且不是个小例外
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-attestation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 Attestation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#cpu-pinning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第三部分：对 CPU Pinning 空结果的压力测试
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第三部分：对 CPU Pinning 空结果的压力测试">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 我原本的假设
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 它正确的地方
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 它不完整的地方
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4 必须排除的替代解释
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.5 唯一能让它无懈可击的补充：阳性对照
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#36-pinning" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.6 Pinning 会显现的场景
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常见追问
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="9">笔记 9：机密计算的开销究竟落在哪里<a class="headerlink" href="#9" title="Permanent link">&para;</a></h1>
+<p>这一篇和接下来两篇，是我能用自己的数据写的。我曾共同负责一条面向 GDC 上 Gemini 的软硬件基准流水线，测量 TTFT、inter-token latency、总响应时间、每分钟请求数和模型加载时间，外加机密 VM 层与 Pod 层的 CPU/内存/GPU 利用率，测试网格是 <strong>CPU pinning 开/关 × 三套服务配置</strong>——全部在机密计算下运行。<strong>CPU pinning 对性能和资源使用都没有可测量的影响。</strong></p>
+<p>一个空结果只有在你能为其机制辩护时才有价值。本篇大部分篇幅都花在诚实地做这件事上，<strong>包括我的工作假设在哪里不完整，以及在这个因果论断安全成立之前必须排除哪些替代解释。</strong></p>
+<div class="admonition warning">
+<p class="admonition-title">溯源与不确定性——引用本篇任何数字之前请先读这段</p>
+<p>机密计算的开销数字是<strong>本套笔记里对版本、驱动和平台最敏感的数字</strong>。GPU CC 模式的公开测量结果在不同驱动代际之间跨度超过一个数量级，而且随时间显著改善。请把第二部分的每个数字当作<strong>数量级和一种推理方法</strong>，而不是规格。结构性论证——<strong>哪些阶段受影响、哪些不受影响</strong>——是稳健的；数量级不是。</p>
+</div>
+<hr />
+<h2 id="_1">第一部分：机密计算到底做了什么<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<pre class="mermaid"><code>flowchart TD
+    subgraph CVM ["机密 VM · AMD SEV-SNP 或 Intel TDX"]
+        APP["推理服务进程"]
+        MEM["Guest 内存&lt;br&gt;&lt;b&gt;由内存控制器加密&lt;/b&gt;&lt;br&gt;AES-XTS，密钥在硬件里&lt;br&gt;通过 RMP / 页跟踪保完整性"]
+        BB["&lt;b&gt;Bounce buffer&lt;/b&gt;&lt;br&gt;共享（未加密）页&lt;br&gt;设备唯一能 DMA 的内存"]
+    end
+    subgraph HOST ["不受信的宿主机 / hypervisor"]
+        HV["读不到 guest 内存&lt;br&gt;读不到 PCIe 载荷"]
+    end
+    subgraph GPU ["CC 模式下的 GPU · H100+"]
+        HBM["HBM&lt;br&gt;&lt;b&gt;被隔离&lt;/b&gt;，宿主机不可访问&lt;br&gt;计算在明文上全速运行"]
+        SEC["安全会话&lt;br&gt;SPDM 密钥交换&lt;br&gt;&lt;b&gt;全部 PCIe 流量走 AES-GCM&lt;/b&gt;"]
+    end
+    APP --&gt; MEM
+    MEM --&gt;|"拷贝"| BB
+    BB --&gt;|"DMA，已加密"| SEC
+    SEC --&gt; HBM
+    HOST -.-&gt;|"被阻断"| MEM
+    HOST -.-&gt;|"被阻断"| HBM</code></pre>
+<p>三种机制，三种非常不同的成本画像：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">机制</th>
+<th style="text-align: left;">保护什么</th>
+<th style="text-align: left;">成本落在哪</th>
+<th style="text-align: left;">大致量级</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>CPU 内存加密</strong>（SEV-SNP / TDX）</td>
+<td style="text-align: left;">Guest RAM 不被宿主机读取</td>
+<td style="text-align: left;">每一次主机内存访问；额外的 TLB/RMP 检查</td>
+<td style="text-align: left;">内存受限的 CPU 工作 2–8%；计算受限的约 0–2%</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>加密 PCIe + bounce buffer</strong></td>
+<td style="text-align: left;">CPU↔GPU 传输中的数据</td>
+<td style="text-align: left;"><strong>每一次 host↔device 传输</strong>：多一次拷贝 + AES-GCM</td>
+<td style="text-align: left;"><strong>大</strong>——这才是要紧的那个</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Attestation</strong></td>
+<td style="text-align: left;">在放出密钥前建立信任</td>
+<td style="text-align: left;">仅启动时</td>
+<td style="text-align: left;">数秒，一次</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>GPU HBM 隔离</strong></td>
+<td style="text-align: left;">设备显存不被宿主机读取</td>
+<td style="text-align: left;">访问控制，不是逐次访问加密</td>
+<td style="text-align: left;"><strong>稳态下 ≈ 0</strong></td>
+</tr>
+</tbody>
+</table>
+<p>最后一行是关键，也是大多数人搞错的地方：<strong>GPU 内部的计算并没有被减速。</strong> HBM 是靠<strong>隔离</strong>保护的——宿主机压根映射不到它——而不是靠给每次访问加密。Kernel 在明文数据上以全速的张量核心和全速的 HBM 带宽运行。所以笔记 1–8 里关于 roofline、带宽和 batching 的一切，在机密计算下<strong>原封不动地成立</strong>。</p>
+<p>正是这一个事实，让本篇余下的论证得以成立。</p>
+<hr />
+<h2 id="_2">第二部分：按阶段拆解成本<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<h3 id="21-pcie">2.1 各阶段跨越 PCIe 边界的数据量<a class="headerlink" href="#21-pcie" title="Permanent link">&para;</a></h3>
+<p>整个分析就是这张账：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">阶段</th>
+<th style="text-align: right;">Host → device</th>
+<th style="text-align: right;">Device → host</th>
+<th style="text-align: left;">频率</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>模型加载</strong></td>
+<td style="text-align: right;"><strong>全部权重：16 GB（8B）、141 GB（70B）</strong></td>
+<td style="text-align: right;">约 0</td>
+<td style="text-align: left;">每次 Pod 启动一次</td>
+</tr>
+<tr>
+<td style="text-align: left;">CUDA graph 捕获 / 预热</td>
+<td style="text-align: right;">小</td>
+<td style="text-align: right;">小</td>
+<td style="text-align: left;">一次</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Prefill</strong></td>
+<td style="text-align: right;">Token ID：<span class="arithmatex">\(S \times 4\)</span> 字节</td>
+<td style="text-align: right;">约 0</td>
+<td style="text-align: left;">每请求</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Decode step</strong></td>
+<td style="text-align: right;">Token ID：<span class="arithmatex">\(B \times 4\)</span> 字节</td>
+<td style="text-align: right;">采样出的 token + logprobs</td>
+<td style="text-align: left;"><strong>每一步</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">指标 / 日志</td>
+<td style="text-align: right;">约 0</td>
+<td style="text-align: right;">若干 KB</td>
+<td style="text-align: left;">每秒</td>
+</tr>
+</tbody>
+</table>
+<p>给 decode 那一行配上数字，因为论证就活在那里。Batch 32 时：</p>
+<div class="arithmatex">\[
+\text{每步 host} \to \text{device} = 32 \times 4 = \textbf{128 字节}
+\]</div>
+<div class="arithmatex">\[
+\text{每步 device} \to \text{host} \approx 32 \times (4 + \text{logprobs}) \approx \textbf{几百字节}
+\]</div>
+<p>在 10 ms 一步的节奏下，这大约是<strong>跨 PCIe 边界 100 KB/s</strong>。哪怕机密计算把这条路径从 55 GB/s 压到 1 GB/s——一个相当苛刻的假设——这次传输也只占 10 ms 一步中的 0.0001 ms。<strong>稳态 decode 离那条加密路径有五个数量级之远。</strong></p>
+<p>所有昂贵的东西——16 GB 的权重读取、8.6 GB 的 KV 流量、全部 FLOPs——都完全发生在 HBM 内部，根本不碰 PCIe。</p>
+<h3 id="22">2.2 模型加载是那个例外，而且不是个小例外<a class="headerlink" href="#22" title="Permanent link">&para;</a></h3>
+<p>权重恰好跨越加密路径一次，而它是整个系统做过的最大一次传输：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">模型</th>
+<th style="text-align: right;">权重字节</th>
+<th style="text-align: right;">约 55 GB/s（无 CC）</th>
+<th style="text-align: right;">10 GB/s</th>
+<th style="text-align: right;">3 GB/s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Llama 3 8B (bf16)</td>
+<td style="text-align: right;">16.1 GB</td>
+<td style="text-align: right;">0.3 s</td>
+<td style="text-align: right;">1.6 s</td>
+<td style="text-align: right;">5.4 s</td>
+</tr>
+<tr>
+<td style="text-align: left;">Llama 3 8B (FP8)</td>
+<td style="text-align: right;">8.0 GB</td>
+<td style="text-align: right;">0.15 s</td>
+<td style="text-align: right;">0.8 s</td>
+<td style="text-align: right;">2.7 s</td>
+</tr>
+<tr>
+<td style="text-align: left;">Llama 3 70B (bf16)</td>
+<td style="text-align: right;">141 GB</td>
+<td style="text-align: right;">2.6 s</td>
+<td style="text-align: right;">14 s</td>
+<td style="text-align: right;">47 s</td>
+</tr>
+<tr>
+<td style="text-align: left;">Gemini 级，多机</td>
+<td style="text-align: right;">500 GB+</td>
+<td style="text-align: right;">9 s</td>
+<td style="text-align: right;">50 s</td>
+<td style="text-align: right;">167 s</td>
+</tr>
+</tbody>
+</table>
+<p><strong>由此在结构上得出、且与哪一列适用于你的平台无关的结论是：模型加载时间是机密计算唯一会显现的指标。</strong> 它是一次跨越 CC 真正征税的那条路径的大传输，而所有延迟和吞吐指标都活在设备侧。</p>
+<p>这直接可以行动，也正是我本该更深入插桩的地方：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">缓解手段</th>
+<th style="text-align: left;">效果</th>
+<th style="text-align: left;">代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>量化权重</strong>（FP8）</td>
+<td style="text-align: left;">把跨边界的字节减半——而且对服务本身也有帮助</td>
+<td style="text-align: left;">少量精度损失</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>更少、更大的传输</strong></td>
+<td style="text-align: left;">摊薄每次传输的建立开销和 bounce buffer 开销</td>
+<td style="text-align: left;">加载格式上的工程量</td>
+</tr>
+<tr>
+<td style="text-align: left;">本地 NVMe / 节点本地权重缓存</td>
+<td style="text-align: left;">去掉网络拉取，而它往往本来就占主导</td>
+<td style="text-align: left;">存储</td>
+</tr>
+<tr>
+<td style="text-align: left;">保持 Pod 常驻；避免冷扩容</td>
+<td style="text-align: left;">对稳态流量直接绕开这项成本</td>
+<td style="text-align: left;">闲置容量，即利用率（<a href="../11_cost_modeling/">笔记 11</a>）</td>
+</tr>
+<tr>
+<td style="text-align: left;">把权重烤进预热镜像</td>
+<td style="text-align: left;">去掉拉取，去不掉 H2D 拷贝</td>
+<td style="text-align: left;">镜像体积</td>
+</tr>
+</tbody>
+</table>
+<p>有一个机队层面的推论值得说出来：<strong>机密计算让冷启动更贵，于是激进的自动伸缩变得不划算，于是你被推向更高的稳态预留——而利用率是单 token 成本里的主导项。</strong> 所以真正出现在账单上的 CC 开销不是那些微秒，而是<strong>弹性的下降</strong>。这比「加密要花几个百分点」是一个更有意思的答案。</p>
+<h3 id="23-attestation">2.3 Attestation<a class="headerlink" href="#23-attestation" title="Permanent link">&para;</a></h3>
+<p>在放出密钥之前，CVM 的 SEV-SNP/TDX 报告和 GPU 的 attestation 证据会被送去校验。数秒，一次，在 Pod 启动时。它和权重加载一起计入冷启动延迟，重要性的理由也完全相同：不在稳态，而在「你能多快扩容」。把这套东西接进 Kubernetes 部署的具体做法，属于我那套机密计算 on K8s 笔记的主题，不在本篇。</p>
+<hr />
+<h2 id="cpu-pinning">第三部分：对 CPU Pinning 空结果的压力测试<a class="headerlink" href="#cpu-pinning" title="Permanent link">&para;</a></h2>
+<h3 id="31">3.1 我原本的假设<a class="headerlink" href="#31" title="Permanent link">&para;</a></h3>
+<blockquote>
+<p>LLM decode 受 GPU 显存带宽约束；每请求的主机端工作很小（进去是 token ID，出来是 token）；因此 NUMA 局部性从来不落在关键路径上——这和数据密集型负载不同。</p>
+</blockquote>
+<p><strong>判定：方向正确，但在三个方面不完整。在这个因果论断安全成立之前必须排除两个替代解释，而有一项补充能让这个结果无懈可击。</strong></p>
+<h3 id="32">3.2 它正确的地方<a class="headerlink" href="#32" title="Permanent link">&para;</a></h3>
+<p>机制是真实的，第二部分那张账支持它。在 3,000 输出 token/s 时，主机在做：</p>
+<ul>
+<li><strong>Tokenization</strong>：每请求微秒到低毫秒，还要摊到数百个输出 token 上。</li>
+<li><strong>调度</strong>：笔记 2 那个循环，每步几十微秒、覆盖几百个请求。</li>
+<li><strong>传输</strong>：约 100 KB/s，如上所算。</li>
+<li><strong>采样</strong>：在现代引擎里越来越多地放在设备上。</li>
+</ul>
+<p>主机总工作量是一个核的一小部分。一次 NUMA 远程访问的延迟约为本地的 1.5–2 倍、带宽少 30–50%——但<strong>在极小的量上乘一个大罚金，结果仍然极小。</strong> 预期效应量远低于端到端延迟的 1%，这在几乎任何服务基准里都低于噪声底。</p>
+<h3 id="33">3.3 它不完整的地方<a class="headerlink" href="#33" title="Permanent link">&para;</a></h3>
+<p><strong>(a) 它解释了性能的空结果，没解释资源使用的空结果。</strong> Pinning 主要改变内存访问<strong>落在哪里</strong>，而不是消耗多少 CPU。CPU 利用率持平与该假设一致，但它同样与「pinning 对放置根本没起作用」一致。以采集到的数据，这两者区分不开。</p>
+<p><strong>(b) 它假定主机在每个阶段都不在关键路径上。而在模型加载时并非如此。</strong> 加载是主机内存密集且 DMA 密集的：权重被读进主机缓冲区、拷进 bounce buffer、再 DMA 过 PCIe。源缓冲区、bounce buffer 与 GPU 的 PCIe root complex 之间的 NUMA 局部性在那里<strong>确实</strong>要紧——这正是 pinning 该起作用的经典场景。<strong>而模型加载时间被测了，也同样持平</strong>，这是一个比原假设所预测的<strong>更强</strong>的结果，需要它自己的解释。最可能的解释是：加载时间由从存储或网络拉取权重主导，而不是由主机内存路径主导——这是可查的，而我没有查。</p>
+<p><strong>(c) 它没有处理「竞争」这个前提条件。</strong> CPU pinning 起作用，是在调度器本会跨 socket 迁移线程、或与吵闹邻居共调度的时候。<strong>在一个宿主机本来就空闲的独占节点上，pinning 根本无事可修，与任何 LLM 特有的推理无关。</strong> 如果这套基准跑在独占节点上——几乎肯定是——那么单凭这一条就是充分解释，而它<strong>完全不是</strong>关于 LLM 负载的论断。给出 LLM 特有的机制却不承认这个更简单的解释，是整个论证最薄弱的地方，而一个做集群基础设施的面试官会立刻发现它。</p>
+<h3 id="34">3.4 必须排除的替代解释<a class="headerlink" href="#34" title="Permanent link">&para;</a></h3>
+<p>以下是会彻底推翻因果论断的那些，按可能性排序：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">#</th>
+<th style="text-align: left;">替代解释</th>
+<th style="text-align: left;">为什么可信</th>
+<th style="text-align: left;">怎么排除</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>1</strong></td>
+<td style="text-align: left;"><strong>Pinning 从未生效</strong></td>
+<td style="text-align: left;">在机密 VM 里 guest 绑的是<strong>虚拟</strong> CPU。vCPU 是否稳定映射到物理核，是 guest 观察不到也控制不了的 hypervisor 属性，而很多 CVM 配置既不暴露也不遵守 guest 拓扑</td>
+<td style="text-align: left;">在 CVM 内：<code>lscpu</code>、<code>numactl -H</code>、<code>taskset -pc &lt;pid&gt;</code>。通过 <code>/proc/&lt;pid&gt;/task/*/stat</code> 第 39 个字段随时间确认被绑线程实际所在的核</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>2</strong></td>
+<td style="text-align: left;"><strong>VM 本来就被限制在一个 NUMA 节点内</strong></td>
+<td style="text-align: left;">如果 CVM 的 vCPU 和内存被机型或宿主机分配器放在单个 socket 内，那么「pinning 开」和「pinning 关」在构造上就是<strong>同一个配置</strong>——根本不存在自变量</td>
+<td style="text-align: left;">在 guest 内看 <code>numactl -H</code> 的节点数；如果报告 1 个节点，这个实验就没有处理组</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>3</strong></td>
+<td style="text-align: left;"><strong>饱和掩盖</strong></td>
+<td style="text-align: left;">如果每次运行 GPU 都是饱和的，主机端差异会被排队吸收、在端到端上不可见</td>
+<td style="text-align: left;">在低负载下重跑，那时主机开销占比更大；或直接对主机端各分量插桩</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>4</strong></td>
+<td style="text-align: left;"><strong>分辨率不足</strong></td>
+<td style="text-align: left;">如果运行间方差是 ±5% 而真实效应约 0.5%，那种规模的实验根本检测不到</td>
+<td style="text-align: left;">报置信区间。「95% 置信下不超过 ±2% 的效应」是比「无效应」强得多的论断</td>
+</tr>
+</tbody>
+</table>
+<p>替代解释 1 和 2 是机密 VM 特有的，而且在我看来是最可能的混杂因素——这本身就是一个有意思的观察：<strong>机密计算削弱了 guest 推断物理放置的能力，所以 guest 层面的放置调优不只是收益更小，而是更难被验证。</strong></p>
+<h3 id="35">3.5 唯一能让它无懈可击的补充：阳性对照<a class="headerlink" href="#35" title="Permanent link">&para;</a></h3>
+<p>如果只能往测试框架里加一件事，就是这个，而它是本篇最有用的一句话：</p>
+<blockquote>
+<p><strong>在同一批 VM 上跑一个<em>已知</em>对 NUMA 敏感的负载，并证明 pinning 对它有帮助。</strong></p>
+</blockquote>
+<p>一个 STREAM 式的内存带宽基准、一个多线程压缩任务、或者 <code>sysbench memory</code>，跑绑核与不绑核两组。如果 pinning 让它按预期改善 20–40%，而对 LLM 服务毫无作用，那么这个空结果就变成了一个<strong>结论</strong>：机制可证明是可用的，而这个负载可证明没有用到它。<strong>没有阳性对照，「无效应」和「旋钮坏了」是无法区分的</strong>——那正是上面的替代解释 1 和 2。</p>
+<p>这是「空结果」与「阴性结果」的区别，也是我被要求为它辩护时会第一个说出的东西。</p>
+<h3 id="36-pinning">3.6 Pinning <strong>会</strong>显现的场景<a class="headerlink" href="#36-pinning" title="Permanent link">&para;</a></h3>
+<p>能点名效应会出现的条件，才证明机制是被理解的而不只是被断言的：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">条件</th>
+<th style="text-align: left;">为什么主机局部性开始要紧</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>极高 RPM，且 prompt 和输出都极短</strong></td>
+<td style="text-align: left;">每请求的主机开销成为短请求中的一大块</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>模型加载</strong></td>
+<td style="text-align: left;">大量主机内存与 DMA 流量——经典的 NUMA 敏感形态</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>共租节点</strong></td>
+<td style="text-align: left;">Pinning 真正的职责是隔离吵闹邻居，而不是 NUMA 局部性本身</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>KV cache 卸载到 CPU</strong></td>
+<td style="text-align: left;">此时 KV 流量每步都要过 PCIe 和主机内存——整个前提被反转</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Guided decoding / 语法约束输出</strong></td>
+<td style="text-align: left;">语法编译与掩码构造每步都是实打实的 CPU 重活</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>由主机中转的多卡通信</strong></td>
+<td style="text-align: left;">没有 NVLink 时，集合通信要穿过主机内存和 PCIe</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>超长 prompt + 昂贵的 tokenizer</strong></td>
+<td style="text-align: left;">Tokenization 不再可以忽略</td>
+</tr>
+</tbody>
+</table>
+<p>注意第二行正是我自己的基准<strong>实际测过</strong>的那一项，所以诚实的结论是「模型加载的那个结果值得单独调查」，而不是「pinning 没用」。</p>
+<div class="admonition quote">
+<p class="admonition-title">把这段说出来</p>
+<p>机密计算只对一条路径征税：host 到 device 的传输，那里在 guest 内存和 GPU 之间夹着 bounce buffer 和 AES-GCM。GPU 内部的计算不受影响，因为 HBM 是靠隔离保护的而不是靠给每次访问加密——所以所有 roofline 推理仍然成立。在稳态 decode 里，host↔device 流量是每步几百字节、约 100 KB/s，而 16 GB 的权重读取和 KV 流量从不离开 HBM——所以 decode 离那条加密路径有五个数量级。唯一的大传输是加载权重，而 CC 就显现在那里：视模型大小从数秒到数十秒。所以我那个 CPU pinning 的空结果与这个机制是自洽的——每请求的主机工作太小，NUMA 局部性够不到关键路径——但在做出两项我没做的检查之前我不会那样断言：一是确认 pinning 在 CVM 里真的作用到了物理核上，二是做一个阳性对照，证明在同一批机器上 pinning 能帮到一个 NUMA 敏感的负载。没有这两项，「无效应」和「旋钮坏了」长得一模一样。</p>
+</div>
+<hr />
+<h2 id="_3">常见追问<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<p><strong>1. 机密计算的开销在推理流水线里落在哪？</strong>
+落在 host↔device 这条路径上，基本别无他处。三种机制：CPU 内存加密（内存受限的主机工作 2–8%，而 LLM 服务的主机工作极小）、带 bounce buffer 的加密 PCIe（每次传输都多付一次拷贝加 AES-GCM）、以及启动时一次性的 attestation。GPU 计算不受影响，因为 HBM 靠隔离而非逐次访问加密来保护，kernel 全速运行。既然稳态 decode 每步只跨 PCIe 搬几百字节，这项税唯一可见的地方就是模型加载——那唯一的一次大传输。</p>
+<p><strong>2. 为你的 CPU pinning 空结果辩护。</strong>
+机制是 decode 的关键路径完全在设备上：每步主机只处理几百字节的 token ID 加上调度，所以 1.5–2 倍的 NUMA 远程访问罚金作用在一个小到测不出来的量上。但在宣称因果之前我会标出两件事。第一，在没有 CPU 竞争的独占节点上，pinning 无事可修，与负载无关——这是一个更简单、且不需要任何 LLM 特有推理的解释。第二，在机密 VM 里 guest 绑的是虚拟 CPU，而 vCPU 到物理核的映射是 guest 无法验证的 hypervisor 属性，所以这个「处理」可能压根没被施加。两者的解法都是阳性对照：证明 pinning 在同一批 VM 上能帮到一个 NUMA 敏感的基准。没有它，空结果和坏掉的旋钮无法区分。</p>
+<p><strong>3. 为什么稳态 decode 基本不受影响，而模型加载受影响？</strong>
+因为它们使用那条加密路径的方式完全不同。模型加载把整个权重张量跨 PCIe 推一次——8B 是 16 GB，70B 是 141 GB——而那条路径正是 bounce buffer 和 AES-GCM 所在。Decode 推的是 token ID：batch 32 是 128 字节，约 100 KB/s，而 16 GB 的权重读取和 KV 流量都留在 HBM 里，那里没有逐次访问加密。这是大约 <span class="arithmatex">\(10^5\)</span> 的比值——所以同一项开销在一个阶段占主导、在另一个阶段测不出来。</p>
+<p><strong>4. 对一个大模型，你会怎么降低机密计算的开销？</strong>
+攻击那唯一要紧的一次传输。量化权重，把跨边界字节减半，顺带也帮到服务。用更少更大的传输来摊薄每次传输的建立开销。把权重缓存在节点本地，让拉取不再也在路径上。而在机队层面，保持 Pod 常驻——昂贵冷启动的真实代价是它让人不敢做激进的自动伸缩，而利用率是单 token 成本的主导项，所以 CC 真正的账单以<strong>弹性下降</strong>而不是以微秒的形式出现。</p>
+<p><strong>5. 机密计算会改变本套笔记里的任何 roofline 推理吗？</strong>
+不会，而这正是有用的部分。HBM 靠隔离保护而不是靠给每次访问加密，所以带宽、FLOPs、KV cache 算术和 batching 行为全都不变。笔记 1–8 里每个数字都适用。变的是<strong>进出设备</strong>的成本，这会影响启动、任何主机侧 KV 卸载、以及由主机中转的集合通信——而在正常单机部署里，这些都不在稳态 decode 路径上。</p>
+<p><strong>6. 如果重跑这套基准，你会往测试框架里加什么？</strong>
+四件事，按顺序。给每一项主机侧处理配阳性对照，让空结果可归因。逐步记录实际 batch size 和队列深度，好证明配置轴确实被触发了（<a href="../02_batching/">笔记 2 §5.1</a>）。报置信区间而不是点估计，把「无效应」变成「不超过 ±2% 的效应」。以及给模型加载做阶段拆分——存储拉取 vs 主机拷贝 vs H2D 传输——因为那是机密计算真正会撼动的唯一指标，而我当时无法归因。</p>
+<p><strong>7. 如果把 KV cache 卸载到主机内存，CPU pinning 还会有影响吗？</strong>
+会，而且这是这个论证最干净的一次反转。CPU KV 卸载把 KV 流量放到了恰好被 CC 征税、被 NUMA 支配的那条路径上：每步跨 PCIe 和主机内存的是每秒数 GB，而不是几百字节。KV 缓冲区与 GPU root complex 之间的 NUMA 局部性会变成一阶因素，而加密传输的开销会从「仅启动时」变成「稳态持续」。这是唯一一种配置，会让我预期我的空结果和「CC 在稳态是免费的」这个论断双双反转。</p>
+<p><strong>8. 对 LLM 服务来说，机密计算值这个代价吗？</strong>
+对稳态服务而言性能代价接近于零，所以这个问题真正问的是冷启动延迟和运维复杂度，而不是吞吐。<strong>这次重构本身就是答案</strong>：为更慢的 Pod 启动和更弱的弹性伸缩留预算，用量化缩小那唯一的大传输，并保持容量常驻。考虑到「在敏感数据上做推理」恰恰是监管压力针对的那类负载，而稳态的税又测不出来，这笔交易通常是划算的——但它应该在<strong>弹性和冷启动</strong>上论证，而不是在 tokens per second 上。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

@@ -1,0 +1,2156 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU">
+      
+      
+        <meta name="author" content="linghuanym">
+      
+      
+        <link rel="canonical" href="https://marinette101.github.io/inference-optimization/zh/03_kv_cache/">
+      
+      
+        <link rel="prev" href="../02_batching/">
+      
+      
+        <link rel="next" href="../04_diagnostic_playbook/">
+      
+      
+        
+          <link rel="alternate" href="../../03_kv_cache/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>笔记 3 - KV Cache：真正的容量约束 - LLM Inference Performance & Cost Optimization</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/custom.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#3kv-cache" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../" title="LLM Inference Performance &amp; Cost Optimization" class="md-header__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            LLM Inference Performance & Cost Optimization
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              笔记 3 - KV Cache：真正的容量约束
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../03_kv_cache/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/vllm-project/vllm" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="LLM Inference Performance &amp; Cost Optimization" class="md-nav__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    LLM Inference Performance & Cost Optimization
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/vllm-project/vllm" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    问题陈述与课程大纲
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_prefill_vs_decode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 1 - Prefill 与 Decode：两台不同的机器
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_batching/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 2 - 批处理：吞吐/延迟曲面
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 3 - KV Cache：真正的容量约束
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 3 - KV Cache：真正的容量约束
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第一部分：推导容量公式
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第一部分：推导容量公式">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 这些字节从哪来
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 套到真实模型上
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.3 换成能有体感的单位：每条序列
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二部分：计算最大并发
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第二部分：计算最大并发">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 显存预算
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 最大并发
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 到底是哪个天花板在起约束？
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pagedattention" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第三部分：碎片与 PagedAttention
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第三部分：碎片与 PagedAttention">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 分页要解决的问题
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 机制
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-vllm-v1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 它在 vLLM V1 的哪里
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#prefix-caching" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第四部分：Prefix Caching
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第四部分：Prefix Caching">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 机制
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 它买到了什么，量化版
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43-decode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 例外：什么时候共享确实能帮到 decode
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#kv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第五部分：从架构上削减 KV
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第五部分：从架构上削减 KV">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-mqa-gqa" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 MQA 与 GQA
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 滑动窗口与混合注意力
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-mla" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 MLA：压缩缓存，而不是压缩头
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#54-kv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.4 KV 量化：服务期的那根杆
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第六部分：我的基准里「上下文窗口」这一轴到底做了什么
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第六部分：我的基准里「上下文窗口」这一轴到底做了什么">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 前提：配置的上下文不等于消耗的上下文
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62-prompt" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 如果 prompt 长度确实随配置窗口一起放大了
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#63" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.3 本可以一锤定音的那次测量
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常见追问
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../04_diagnostic_playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 4 - 诊断手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../05_quantization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 5 - 量化：每一种到底买到了什么
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../06_attention_kernels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 6 - 注意力内核：FlashAttention 与在线 Softmax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../07_parallelism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 7 - 面向服务的并行策略
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../08_speculative_decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 8 - 投机解码
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../09_confidential_computing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 9 - 机密计算的开销落在哪里
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../10_disaggregated_serving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 10 - Prefill/Decode 分离式服务
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../11_cost_modeling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 11 - 成本建模
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../12_hands_on_lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 12 - 动手实验手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_numbers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 A - 必须背下来的数字
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_interview_checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 B - 面试就绪自查清单
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_reading_list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 C - 一手资料阅读清单
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第一部分：推导容量公式
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第一部分：推导容量公式">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 这些字节从哪来
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 套到真实模型上
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.3 换成能有体感的单位：每条序列
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二部分：计算最大并发
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第二部分：计算最大并发">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 显存预算
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 最大并发
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 到底是哪个天花板在起约束？
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#pagedattention" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第三部分：碎片与 PagedAttention
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第三部分：碎片与 PagedAttention">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 分页要解决的问题
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 机制
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-vllm-v1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 它在 vLLM V1 的哪里
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#prefix-caching" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第四部分：Prefix Caching
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第四部分：Prefix Caching">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 机制
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 它买到了什么，量化版
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43-decode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 例外：什么时候共享确实能帮到 decode
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#kv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第五部分：从架构上削减 KV
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第五部分：从架构上削减 KV">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-mqa-gqa" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 MQA 与 GQA
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 滑动窗口与混合注意力
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-mla" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 MLA：压缩缓存，而不是压缩头
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#54-kv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.4 KV 量化：服务期的那根杆
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第六部分：我的基准里「上下文窗口」这一轴到底做了什么
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第六部分：我的基准里「上下文窗口」这一轴到底做了什么">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 前提：配置的上下文不等于消耗的上下文
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62-prompt" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 如果 prompt 长度确实随配置窗口一起放大了
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#63" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.3 本可以一锤定音的那次测量
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常见追问
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="3kv-cache">笔记 3：KV Cache——真正的容量约束<a class="headerlink" href="#3kv-cache" title="Permanent link">&para;</a></h1>
+<p>问一句「这张 GPU 能同时服务多少个请求？」，答案几乎从来不在权重上。权重是固定的、一次性的成本。<strong>KV cache 才是可变成本，它按「每序列每 token」计费，而且它才是真正会用完的东西。</strong> 在一张 80 GB 的 H100 上跑 8B 模型，权重占 20% 显存，KV cache 基本占掉剩下的全部——所以每一个容量问题、每一个并发天花板、以及长上下文故事的大部分，都是 KV 的算术。</p>
+<p>本篇推导<strong>容量公式</strong>，套到<strong>真实模型</strong>上，把<strong>最大并发</strong>写成一套显式流程，解释<strong>碎片与 PagedAttention</strong>，覆盖 <strong>prefix caching</strong>，给 <strong>MQA / GQA / MLA / 滑动窗口</strong>配上数字，最后量化<strong>我自己那套基准网格里上下文窗口这一轴</strong>到底做了什么。</p>
+<div class="admonition info">
+<p class="admonition-title">溯源信息</p>
+<p>模型维度取自公开的 <code>config.json</code>。Block manager 的描述依据 vLLM <strong>V1</strong>（<code>vllm/v1/core/</code>）v0.9–v0.10 布局。显存预算算术假设 vLLM 默认的 <code>gpu_memory_utilization = 0.90</code>。</p>
+</div>
+<hr />
+<h2 id="_1">第一部分：推导容量公式<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<h3 id="11">1.1 这些字节从哪来<a class="headerlink" href="#11" title="Permanent link">&para;</a></h3>
+<p>在 decode 期间，第 <span class="arithmatex">\(\ell\)</span> 层的注意力需要<strong>此前每一个位置</strong>的 K 和 V 向量。重算它们等于每个 token 做一次完整 prefill，所以要缓存下来。对于一层里的一个 token，缓存持有：</p>
+<ul>
+<li>一个 <span class="arithmatex">\(n_{\text{kv heads}} \times d_{\text{head}}\)</span> 元素的 K 向量，</li>
+<li>一个同样大小的 V 向量。</li>
+</ul>
+<p>再乘以层数、token 数、序列数和每元素字节数：</p>
+<div class="arithmatex">\[
+\boxed{\;\text{KV bytes} = 2 \cdot n_{\text{layers}} \cdot n_{\text{kv heads}} \cdot d_{\text{head}} \cdot b \cdot S \cdot B\;}
+\]</div>
+<p>前面的 2 是 K 和 V；<span class="arithmatex">\(b\)</span> 是每元素字节数（bf16/fp16 为 2，fp8 为 1）。除 <span class="arithmatex">\(S\)</span> 和 <span class="arithmatex">\(B\)</span> 之外的一切都是架构属性，因此把它们收成一个「每 token 常数」很方便：</p>
+<div class="arithmatex">\[
+\text{KV}_{\text{tok}} = 2 \cdot n_{\text{layers}} \cdot n_{\text{kv heads}} \cdot d_{\text{head}} \cdot b
+\]</div>
+<p><strong>这就是每个模型要背下来的那个数。</strong> 下游的一切——并发数、ITL、长上下文下的单 token 成本——都是 <span class="arithmatex">\(\text{KV}_{\text{tok}}\)</span> 乘上某个东西。</p>
+<div class="admonition note">
+<p class="admonition-title">公式里刻意没有的两样东西</p>
+<p>它用的是 <span class="arithmatex">\(n_{\text{kv heads}}\)</span> 而不是 <span class="arithmatex">\(n_{\text{heads}}\)</span>——这个区别<strong>就是</strong> GQA，弄错会把 Llama 3 70B 的 KV 算大 8 倍。另外它并不直接依赖隐藏维度 <span class="arithmatex">\(d\)</span>，只通过 <span class="arithmatex">\(n_{\text{kv heads}} \times d_{\text{head}}\)</span> 起作用，而对 GQA 模型来说这个乘积远小于 <span class="arithmatex">\(d\)</span>：Llama 3 70B 的 <span class="arithmatex">\(d = 8192\)</span>，但 <span class="arithmatex">\(n_{\text{kv}} \cdot d_{\text{head}} = 1024\)</span>。</p>
+</div>
+<h3 id="12">1.2 套到真实模型上<a class="headerlink" href="#12" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">模型</th>
+<th style="text-align: right;">层数</th>
+<th style="text-align: right;">KV heads</th>
+<th style="text-align: right;"><span class="arithmatex">\(d_{\text{head}}\)</span></th>
+<th style="text-align: right;"><strong><span class="arithmatex">\(\text{KV}_{\text{tok}}\)</span>（bf16）</strong></th>
+<th style="text-align: right;">相对等价 MHA</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Llama 2 7B (MHA)</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;"><strong>512 KiB</strong></td>
+<td style="text-align: right;">1×（基线）</td>
+</tr>
+<tr>
+<td style="text-align: left;">Llama 3 8B (GQA-4)</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;"><strong>128 KiB</strong></td>
+<td style="text-align: right;">小 4 倍</td>
+</tr>
+<tr>
+<td style="text-align: left;">Llama 3 70B (GQA-8)</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;"><strong>320 KiB</strong></td>
+<td style="text-align: right;">小 8 倍</td>
+</tr>
+<tr>
+<td style="text-align: left;">假想的 MHA 版 70B</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">2,560 KiB</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td style="text-align: left;">Mistral 7B (GQA-4，SWA 4096)</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">128 KiB，<strong>封顶在 4,096 token</strong></td>
+<td style="text-align: right;">4× 且封顶</td>
+</tr>
+<tr>
+<td style="text-align: left;">DeepSeek-V3 (MLA)</td>
+<td style="text-align: right;">61</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">512 + 64 latent</td>
+<td style="text-align: right;"><strong>约 69 KiB</strong></td>
+<td style="text-align: right;">比其 MHA 等价形状小约 57 倍</td>
+</tr>
+</tbody>
+</table>
+<p>DeepSeek 那一行会重塑你对这个主题的认识。一个 <strong>671B 参数</strong>的模型，其每 token KV cache <strong>比 8B 的 Llama 还小</strong>。在这里架构大幅胜过规模——这就是为什么 MLA 是近年来最具后果的、面向推理的架构变更（<a href="#53-mla">§5.3</a>）。</p>
+<h3 id="13">1.3 换成能有体感的单位：每条序列<a class="headerlink" href="#13" title="Permanent link">&para;</a></h3>
+<p>单条序列的 <span class="arithmatex">\(\text{KV}_{\text{tok}} \times S\)</span>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">上下文 <span class="arithmatex">\(S\)</span></th>
+<th style="text-align: right;">Llama 3 8B</th>
+<th style="text-align: right;">Llama 3 70B</th>
+<th style="text-align: right;">DeepSeek-V3 (MLA)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1,024</td>
+<td style="text-align: right;">128 MiB</td>
+<td style="text-align: right;">320 MiB</td>
+<td style="text-align: right;">69 MiB</td>
+</tr>
+<tr>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;">512 MiB</td>
+<td style="text-align: right;">1.25 GiB</td>
+<td style="text-align: right;">275 MiB</td>
+</tr>
+<tr>
+<td style="text-align: right;">8,192</td>
+<td style="text-align: right;"><strong>1.0 GiB</strong></td>
+<td style="text-align: right;"><strong>2.5 GiB</strong></td>
+<td style="text-align: right;">550 MiB</td>
+</tr>
+<tr>
+<td style="text-align: right;">32,768</td>
+<td style="text-align: right;">4.0 GiB</td>
+<td style="text-align: right;">10 GiB</td>
+<td style="text-align: right;">2.2 GiB</td>
+</tr>
+<tr>
+<td style="text-align: right;">131,072</td>
+<td style="text-align: right;">16 GiB</td>
+<td style="text-align: right;">40 GiB</td>
+<td style="text-align: right;">8.6 GiB</td>
+</tr>
+</tbody>
+</table>
+<p><strong>一条 128K 上下文的 Llama 3 70B 请求需要 40 GiB 的 KV cache</strong>——一张 H100 整整一半的显存，只为一个用户。这个数字比本套笔记里任何其他数字都更能解释「长上下文为什么卖这个价」。</p>
+<hr />
+<h2 id="_2">第二部分：计算最大并发<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<h3 id="21">2.1 显存预算<a class="headerlink" href="#21" title="Permanent link">&para;</a></h3>
+<p>vLLM 的启动期记账方式，对每种引擎都有代表性：</p>
+<div class="arithmatex">\[
+\text{KV 预算} = \underbrace{u \cdot M_{\text{HBM}}}_{\text{允许使用}} - \underbrace{P \cdot w}_{\text{权重}} - \underbrace{R}_{\substack{\text{激活、CUDA graph、}\\ \text{NCCL buffer、碎片}}}
+\]</div>
+<p>其中 <span class="arithmatex">\(u\)</span> 是 <code>--gpu-memory-utilization</code>（默认 0.90），<span class="arithmatex">\(R\)</span> 每卡通常 1–3 GB，开启 CUDA graph 和 <code>max_num_batched_tokens</code> 较大时更多。</p>
+<p><strong>算例：单卡 80 GB H100 上的 Llama 3 8B</strong></p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">项</th>
+<th style="text-align: right;">数值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">HBM</td>
+<td style="text-align: right;">80.0 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">× 0.90 utilization</td>
+<td style="text-align: right;">72.0 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">− 权重（bf16）</td>
+<td style="text-align: right;">− 16.1 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">− 激活 / graph / NCCL</td>
+<td style="text-align: right;">− 约 1.5 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>= KV 预算</strong></td>
+<td style="text-align: right;"><strong>≈ 54.4 GB</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>算例：8 × H100（TP=8）上的 Llama 3 70B</strong></p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">项</th>
+<th style="text-align: right;">数值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">聚合 HBM</td>
+<td style="text-align: right;">640 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">× 0.90</td>
+<td style="text-align: right;">576 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">− 权重</td>
+<td style="text-align: right;">− 141.2 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">− 激活 / graph / NCCL（×8）</td>
+<td style="text-align: right;">− 约 12 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>= KV 预算</strong></td>
+<td style="text-align: right;"><strong>≈ 423 GB</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="22">2.2 最大并发<a class="headerlink" href="#22" title="Permanent link">&para;</a></h3>
+<div class="arithmatex">\[
+B_{\max} = \left\lfloor \frac{\text{KV 预算}}{\text{KV}_{\text{tok}} \times S} \right\rfloor
+\]</div>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">上下文 <span class="arithmatex">\(S\)</span></th>
+<th style="text-align: right;"><strong>单卡 H100 上的 8B</strong>（54.4 GB）</th>
+<th style="text-align: right;"><strong>8×H100 上的 70B</strong>（423 GB）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1,024</td>
+<td style="text-align: right;">405</td>
+<td style="text-align: right;">1,260</td>
+</tr>
+<tr>
+<td style="text-align: right;">2,048</td>
+<td style="text-align: right;">202</td>
+<td style="text-align: right;">630</td>
+</tr>
+<tr>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;">101</td>
+<td style="text-align: right;">315</td>
+</tr>
+<tr>
+<td style="text-align: right;">8,192</td>
+<td style="text-align: right;"><strong>50</strong></td>
+<td style="text-align: right;"><strong>157</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">32,768</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">39</td>
+</tr>
+<tr>
+<td style="text-align: right;">131,072</td>
+<td style="text-align: right;"><strong>3</strong></td>
+<td style="text-align: right;"><strong>9</strong></td>
+</tr>
+</tbody>
+</table>
+<div class="admonition tip">
+<p class="admonition-title">四步定容流程——把它说出来</p>
+<p>面对「模型 X 跑在硬件 Y 上，上下文 Z 时能并发多少？」：
+<strong>(1)</strong> <span class="arithmatex">\(\text{KV}_{\text{tok}} = 2 \cdot n_L \cdot n_{\text{kv}} \cdot d_{\text{head}} \cdot b\)</span>。
+<strong>(2)</strong> 预算 <span class="arithmatex">\(= 0.9 M_{\text{HBM}} - Pw - R\)</span>。
+<strong>(3)</strong> <span class="arithmatex">\(B_{\max} = \text{预算} / (\text{KV}_{\text{tok}} \cdot Z)\)</span>。
+<strong>(4)</strong> 再对照<strong>另外两个</strong>天花板做合理性检查：<code>max_num_seqs</code>，以及 ITL 触碰 SLO 时的 batch size（笔记 2 §2.1）。真正的约束是三者中最小的那个，<strong>说出是哪一个在约束</strong>才是真正的答案。</p>
+</div>
+<h3 id="23">2.3 到底是哪个天花板在起约束？<a class="headerlink" href="#23" title="Permanent link">&para;</a></h3>
+<p>三个天花板互相竞争，而有意思的部署恰恰是「起约束的不是最显眼的那个」：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">场景</th>
+<th style="text-align: right;">KV 天花板</th>
+<th style="text-align: right;"><code>max_num_seqs</code></th>
+<th style="text-align: right;">ITL SLO 天花板</th>
+<th style="text-align: left;">起约束的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">8B，2K 上下文，吞吐型任务</td>
+<td style="text-align: right;">202</td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: left;"><strong>KV</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">8B，2K 上下文，20 ms ITL SLO</td>
+<td style="text-align: right;">202</td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">约 110</td>
+<td style="text-align: left;"><strong>SLO</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">8B，128K 上下文</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">约 50</td>
+<td style="text-align: left;"><strong>KV，且极其残酷</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">70B，8K，30 ms ITL SLO</td>
+<td style="text-align: right;">157</td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">约 90</td>
+<td style="text-align: left;"><strong>SLO</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">8B，512 上下文，默认配置</td>
+<td style="text-align: right;">811</td>
+<td style="text-align: right;"><strong>256</strong></td>
+<td style="text-align: right;">约 400</td>
+<td style="text-align: left;"><strong><code>max_num_seqs</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p>最后一行是一个真实且常见的错配：在短 prompt 流量下，引擎浪费了 GPU 一半的容量，只因为一个默认序列上限比显存先起约束。这是整篇笔记里最便宜的性能收益，也是短 prompt 部署上第一个该检查的东西。</p>
+<hr />
+<h2 id="pagedattention">第三部分：碎片与 PagedAttention<a class="headerlink" href="#pagedattention" title="Permanent link">&para;</a></h2>
+<h3 id="31">3.1 分页要解决的问题<a class="headerlink" href="#31" title="Permanent link">&para;</a></h3>
+<p>在 vLLM 之前，引擎在请求准入时就为每条序列预留一段 <code>max_model_len</code> 长度的<strong>连续</strong>缓冲区，因为注意力 kernel 要求 KV 连续。浪费有三重：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">浪费类型</th>
+<th style="text-align: left;">成因</th>
+<th style="text-align: right;">32K 上限下一个 2K token 请求的量级</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>内部碎片</strong></td>
+<td style="text-align: left;">按最大值预留，按实际值使用</td>
+<td style="text-align: right;"><span class="arithmatex">\(1 - 2048/32768 =\)</span> <strong>94%</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>预留浪费</strong></td>
+<td style="text-align: left;">为尚未生成的 token 预留槽位</td>
+<td style="text-align: right;">已包含在上面</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>外部碎片</strong></td>
+<td style="text-align: left;">大小不一的连续缓冲区之间留下无法使用的空隙</td>
+<td style="text-align: right;">额外的，取决于分配器</td>
+</tr>
+</tbody>
+</table>
+<p>vLLM 论文测得当时的系统浪费掉 KV 显存的 60–80%，而分页之后低于 4%。用第二部分的语言重述：<strong>分页在零硬件成本下把可达并发大约提高了四倍</strong>——所以它带来的是阶跃而不是增量。</p>
+<h3 id="32">3.2 机制<a class="headerlink" href="#32" title="Permanent link">&para;</a></h3>
+<p>整套借自虚拟内存：</p>
+<pre class="mermaid"><code>flowchart LR
+    subgraph LOGICAL ["序列 A · 逻辑 block"]
+        L0["blk 0&lt;br&gt;tok 0–15"] --&gt; L1["blk 1&lt;br&gt;tok 16–31"] --&gt; L2["blk 2&lt;br&gt;tok 32–47"]
+    end
+    subgraph TABLE ["Block table（每序列一份）"]
+        T["0 → 91&lt;br&gt;1 → 12&lt;br&gt;2 → 47"]
+    end
+    subgraph PHYSICAL ["HBM · 物理 block 池（不连续）"]
+        P12["phys 12"]
+        P47["phys 47"]
+        P91["phys 91"]
+        PF["… free list …"]
+    end
+    LOGICAL --&gt; TABLE
+    TABLE --&gt; PHYSICAL</code></pre>
+<ul>
+<li><strong>Block size</strong> 在 vLLM 里默认 16 个 token。对 Llama 3 8B，一个 block 是 <span class="arithmatex">\(16 \times 128\ \text{KiB} = 2\)</span> MiB；54.4 GB 预算约合 26,000 个 block。</li>
+<li><strong>内部碎片被限制在每条序列一个 block 以内</strong>——最多浪费 15 个 token 槽位，即 <span class="arithmatex">\(\leq 2\)</span> MiB，即在 2K 上下文下<strong>低于 0.8%</strong>。这就是全部收益，用数字讲清楚了。</li>
+<li><strong>注意力 kernel 把 block table 当参数传入</strong>，按索引 gather KV block，而不是在连续内存上跨步。这就是 "PagedAttention" kernel；代价是一点间接寻址开销，历史上相对连续 kernel 约 5–15%，此后随着 FlashAttention 系列 kernel 原生支持分页而大幅收窄。</li>
+<li><strong>Block 是引用计数的</strong>，因此共享是免费的：并行采样、beam search 和 prefix caching 全都是「让两张 block table 指向同一个物理 block」，在分叉时做写时复制。</li>
+</ul>
+<h3 id="33-vllm-v1">3.3 它在 vLLM V1 的哪里<a class="headerlink" href="#33-vllm-v1" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">关注点</th>
+<th style="text-align: left;">文件</th>
+<th style="text-align: left;">符号</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">单请求分配、block table</td>
+<td style="text-align: left;"><code>vllm/v1/core/kv_cache_manager.py</code></td>
+<td style="text-align: left;"><code>KVCacheManager.allocate_slots</code>、<code>get_computed_blocks</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">物理池、free list、驱逐</td>
+<td style="text-align: left;"><code>vllm/v1/core/block_pool.py</code></td>
+<td style="text-align: left;"><code>BlockPool</code>、<code>FreeKVCacheBlockQueue</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">为前缀复用做的 block 哈希</td>
+<td style="text-align: left;"><code>vllm/v1/core/kv_cache_utils.py</code></td>
+<td style="text-align: left;"><code>hash_block_tokens</code>、<code>BlockHash</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">启动期预算计算</td>
+<td style="text-align: left;"><code>vllm/v1/worker/gpu_worker.py</code></td>
+<td style="text-align: left;"><code>determine_available_memory</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">分页注意力 kernel 入口</td>
+<td style="text-align: left;"><code>vllm/v1/attention/backends/flash_attn.py</code></td>
+<td style="text-align: left;"><code>FlashAttentionImpl.forward</code></td>
+</tr>
+</tbody>
+</table>
+<p>把 <code>allocate_slots</code> 和笔记 2 里那段调度器摘录并排读，是本套笔记里最能让人豁然开朗的一次配对：那正是「容量上限」变成「调度决策」的确切位置。</p>
+<hr />
+<h2 id="prefix-caching">第四部分：Prefix Caching<a class="headerlink" href="#prefix-caching" title="Permanent link">&para;</a></h2>
+<h3 id="41">4.1 机制<a class="headerlink" href="#41" title="Permanent link">&para;</a></h3>
+<p>如果两个请求共享前缀，它们对该前缀算出的 K 和 V 完全相同。Prefix caching 让第二个请求复用第一个的 block，而不是重算。</p>
+<p>一个 block 的身份是一条哈希链，使得它的含义是「在恰好这段历史之后、在这个位置上的这些 token」：</p>
+<div class="arithmatex">\[
+h_i = \text{hash}(h_{i-1},\; \text{block } i \text{ 中的 token id},\; \text{extra keys})
+\]</div>
+<p><code>extra_keys</code> 覆盖 LoRA adapter id、多模态输入、cache salt——任何会让相同 token id 产生不同 KV 的东西。Block 在写满时插入哈希表，使用期间引用计数，池耗尽时从 free 队列里按 <strong>LRU</strong> 驱逐。只驱逐<strong>没有被引用</strong>的 block，所以缓存永远不会导致抢占。</p>
+<h3 id="42">4.2 它买到了什么，量化版<a class="headerlink" href="#42" title="Permanent link">&para;</a></h3>
+<p>Prefix caching 消除的是 prefill 工作量，而且<strong>只有</strong> prefill：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">负载</th>
+<th style="text-align: right;">共享前缀</th>
+<th style="text-align: right;">总 prompt</th>
+<th style="text-align: right;">TTFT 降幅</th>
+<th style="text-align: left;">ITL 变化</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">系统提示 + 短查询</td>
+<td style="text-align: right;">800</td>
+<td style="text-align: right;">1,000</td>
+<td style="text-align: right;">约 80%</td>
+<td style="text-align: left;">无</td>
+</tr>
+<tr>
+<td style="text-align: left;">Few-shot 分类</td>
+<td style="text-align: right;">3,000</td>
+<td style="text-align: right;">3,200</td>
+<td style="text-align: right;">约 94%</td>
+<td style="text-align: left;">无</td>
+</tr>
+<tr>
+<td style="text-align: left;">多轮对话，第 5 轮</td>
+<td style="text-align: right;">4,000</td>
+<td style="text-align: right;">4,300</td>
+<td style="text-align: right;">约 93%</td>
+<td style="text-align: left;">无</td>
+</tr>
+<tr>
+<td style="text-align: left;">每次检索文档都不同的 RAG</td>
+<td style="text-align: right;">约 0</td>
+<td style="text-align: right;">8,000</td>
+<td style="text-align: right;">约 0%</td>
+<td style="text-align: left;">无</td>
+</tr>
+<tr>
+<td style="text-align: left;">长文档 + 多个问题</td>
+<td style="text-align: right;">30,000</td>
+<td style="text-align: right;">30,100</td>
+<td style="text-align: right;">约 99.7%</td>
+<td style="text-align: left;">无</td>
+</tr>
+</tbody>
+</table>
+<p>最后两行是要随时能拿出来的。<strong>Prefix caching 是一项流量形态优化，不是模型优化。</strong> 在多轮对话和 agent 负载上它几乎是白捡的钱；在每次查询检索到不同文本块的 RAG 上它什么也不做，那里的解法是另一套（在文档层面缓存，或者重排 prompt 让共享部分排在前面——prefix caching 从位置 0 开始匹配，共享的<strong>后缀</strong>一文不值）。</p>
+<h3 id="43-decode">4.3 例外：什么时候共享<strong>确实</strong>能帮到 decode<a class="headerlink" href="#43-decode" title="Permanent link">&para;</a></h3>
+<p>「ITL 无变化」那一列有一个重要例外。如果 batch 里许多序列共享一段长前缀，<strong>cascade / shared-prefix 注意力</strong> kernel 可以为整个 batch <strong>只读一次</strong>共享 KV block，而不是每条序列各读一次，然后用<a href="../06_attention_kernels/">笔记 6</a> 里的 online softmax 合并规则和每条序列的私有后缀拼起来。这把 KV 流量中共享的那部分从 <span class="arithmatex">\(O(B \cdot S_{\text{shared}})\)</span> 降到 <span class="arithmatex">\(O(S_{\text{shared}})\)</span>——一个货真价实的 decode 带宽收益，也是本套笔记里<strong>唯一</strong>能让 batching 摊薄 KV 流量的机制。它在 vLLM 和 SGLang 里以 cascade attention / shared-prefix kernel 的形式出现，值得知道，正因为它是原则 2 的例外。</p>
+<hr />
+<h2 id="kv">第五部分：从架构上削减 KV<a class="headerlink" href="#kv" title="Permanent link">&para;</a></h2>
+<h3 id="51-mqa-gqa">5.1 MQA 与 GQA<a class="headerlink" href="#51-mqa-gqa" title="Permanent link">&para;</a></h3>
+<p>多头注意力给每个 query head 各自的 K 和 V。<strong>MQA</strong>（多查询注意力）让所有 head 共用一个 KV head。<strong>GQA</strong>（分组查询注意力）在中间插值：<span class="arithmatex">\(n_{\text{kv}}\)</span> 个组，每组服务 <span class="arithmatex">\(G = n_q / n_{\text{kv}}\)</span> 个 query head。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: right;">相对 MHA 的 KV 缩减</th>
+<th style="text-align: right;">Decode 注意力强度</th>
+<th style="text-align: left;">质量代价</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">MHA</td>
+<td style="text-align: right;">1×</td>
+<td style="text-align: right;">1 FLOP/byte</td>
+<td style="text-align: left;">基线</td>
+</tr>
+<tr>
+<td style="text-align: left;">GQA-4（Llama 3 8B）</td>
+<td style="text-align: right;">4×</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: left;">很小；用约 5% 预训练算力的 uptraining 即可恢复</td>
+</tr>
+<tr>
+<td style="text-align: left;">GQA-8（Llama 3 70B）</td>
+<td style="text-align: right;">8×</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: left;">很小</td>
+</tr>
+<tr>
+<td style="text-align: left;">MQA</td>
+<td style="text-align: right;"><span class="arithmatex">\(n_q\)</span>×（32–64×）</td>
+<td style="text-align: right;">32–64</td>
+<td style="text-align: left;">大规模下有可测的退化与训练不稳定——GQA 胜出的原因</td>
+</tr>
+</tbody>
+</table>
+<p><strong>GQA 同时在做两件事，而大多数解释只提第一件。</strong> 它减少 KV <strong>字节数</strong>（容量 → 更高并发），同时它提高 decode 注意力的<strong>算术强度</strong>（带宽 → 更快的步），因为现在 <span class="arithmatex">\(G\)</span> 个 query head 共享一次 KV 读取。<strong>两件都说出来</strong>，就是「描述这个特性」和「解释这个特性」的区别。</p>
+<h3 id="52">5.2 滑动窗口与混合注意力<a class="headerlink" href="#52" title="Permanent link">&para;</a></h3>
+<p>Mistral 的滑动窗口注意力，以及 Gemma 系列使用的局部/全局交错，都限制某一层最多能往回看多远。对缓存的影响是<strong>类别性的</strong>而不是比例性的：</p>
+<div class="arithmatex">\[
+\text{每序列 KV 字节} = \text{KV}_{\text{tok}} \times \min(S,\, W)
+\]</div>
+<p><strong>超过窗口之后，每序列 KV 变成常数。</strong> 4,096 的窗口意味着一个 128K 上下文的请求和一个 4K 的请求消耗同样多 KV——32 倍的缩减——代价是这些层无法直接 attend 到窗口之外。混合设计把少数全局层和大量局部层交错，既保住长程能力，又让<strong>平均</strong>每 token KV 很小，这正是它们对长上下文服务特别有吸引力的原因。</p>
+<h3 id="53-mla">5.3 MLA：压缩缓存，而不是压缩头<a class="headerlink" href="#53-mla" title="Permanent link">&para;</a></h3>
+<p>多头潜在注意力（DeepSeek-V2/V3）每 token 只缓存一个低秩 latent <span class="arithmatex">\(c^{KV}\)</span> 外加一小段解耦的 RoPE 分量，在使用时通过投影重建每个 head 的 K 和 V：</p>
+<div class="arithmatex">\[
+\text{KV}_{\text{tok}}^{\text{MLA}} = n_{\text{layers}} \cdot (d_{\text{latent}} + d_{\text{rope}}) \cdot b
+\]</div>
+<p>对 DeepSeek-V3：<span class="arithmatex">\(61 \times (512 + 64) \times 2 = 70{,}272\)</span> 字节 <span class="arithmatex">\(\approx 69\)</span> KiB/token，而其 MHA 等价形状约为 3.8 MiB/token——约 <strong>57 倍</strong>。</p>
+<p>注意它与 GQA 在结构上的不同：<strong>前面没有那个 2</strong>，因为一个 latent 同时取代了 K 和 V。而且二阶效应和一阶同样重要：使用时重建每 head K/V 的那些投影是「额外的 FLOPs，作用在小得多的读取量上」，所以 <strong>MLA 把 decode 注意力的算术强度提高了大约两个数量级</strong>，从约 1 FLOP/byte 推向 ridge point。<strong>MLA 花掉的正是笔记 1 证明本来就闲着的那些 FLOPs。</strong> 这才是论证，而且它比「它省显存」强得多。</p>
+<h3 id="54-kv">5.4 KV 量化：服务期的那根杆<a class="headerlink" href="#54-kv" title="Permanent link">&para;</a></h3>
+<p>上面那些架构选项是在预训练时定死的。你在部署期能控制的那一个，是缓存的 dtype：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">KV dtype</th>
+<th style="text-align: right;">每元素字节</th>
+<th style="text-align: right;">8B 的 KV/token</th>
+<th style="text-align: right;">8K 时的并发</th>
+<th style="text-align: right;">Decode 的 KV 流量</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">bf16/fp16</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">128 KiB</td>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">1×</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>fp8 (e4m3)</strong></td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">64 KiB</td>
+<td style="text-align: right;"><strong>101</strong></td>
+<td style="text-align: right;">0.5×</td>
+</tr>
+<tr>
+<td style="text-align: left;">int4（分组）</td>
+<td style="text-align: right;">0.5 + scale</td>
+<td style="text-align: right;">约 36 KiB</td>
+<td style="text-align: right;">约 180</td>
+<td style="text-align: right;">约 0.28×</td>
+</tr>
+</tbody>
+</table>
+<p>在 Hopper 及以后，转换有硬件支持，FP8 KV cache 接近于白送的并发翻倍。它的代价是精度，而且集中在你最不希望它出现的地方——长上下文、检索类任务——因为老的缓存 key 上的误差会在很多次注意力计算中累积。<a href="../05_quantization/">笔记 5</a> 讲怎么正确地评估这件事。</p>
+<hr />
+<h2 id="_3">第六部分：我的基准里「上下文窗口」这一轴到底做了什么<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<p>我那三套服务配置在 batch size 和上下文窗口上不同。第二部分让上下文窗口这一轴变得可量化——但有一个很大的前提必须先说。</p>
+<h3 id="61">6.1 前提：配置的上下文不等于消耗的上下文<a class="headerlink" href="#61" title="Permanent link">&para;</a></h3>
+<p>在 vLLM 系的引擎里，KV 池是在启动时由 <code>gpu_memory_utilization</code> 定尺寸的，<strong>与 <code>max_model_len</code> 无关</strong>。所以调大配置的上下文窗口不会缩小池子，调小也不会撑大它。配置窗口改变的是：</p>
+<ol>
+<li><strong>单个</strong>请求最多能消耗多少，</li>
+<li>长请求是否被准入，</li>
+<li>一些 profiling 与 CUDA graph 捕获的启发式。</li>
+</ol>
+<p><strong>真正的 KV 消耗由流量里的 prompt 和输出长度驱动，而不是由配置驱动。</strong> 如果我那三套配置是用同一套 prompt 分布压的，那么上下文窗口这一轴在稳态下什么也没动——这本身就足以解释该轴上的平坦结果，而且和 CPU pinning 那个问题完全无关。</p>
+<h3 id="62-prompt">6.2 如果 prompt 长度确实随配置窗口一起放大了<a class="headerlink" href="#62-prompt" title="Permanent link">&para;</a></h3>
+<p>那么效应很大而且可精确预测——并发按 <span class="arithmatex">\(1/S\)</span> 缩放：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">配置 / 实际使用的上下文</th>
+<th style="text-align: right;"><span class="arithmatex">\(B_{\max}\)</span>（8B 级，约 54 GB 预算）</th>
+<th style="text-align: right;">相对吞吐</th>
+<th style="text-align: right;">相对单 token 成本</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">2,048</td>
+<td style="text-align: right;">202</td>
+<td style="text-align: right;">1.00×</td>
+<td style="text-align: right;">1.00×</td>
+</tr>
+<tr>
+<td style="text-align: right;">8,192</td>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">约 0.25×</td>
+<td style="text-align: right;">约 4.0×</td>
+</tr>
+<tr>
+<td style="text-align: right;">32,768</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">约 0.06×</td>
+<td style="text-align: right;">约 17×</td>
+</tr>
+</tbody>
+</table>
+<p>在天花板处吞吐<strong>恰好</strong>按 <span class="arithmatex">\(1/S\)</span> 下降：无论如何 KV 预算都被吃满，所以单步耗时不变、变的只是序列数。单 token 成本相应上升（<a href="../11_cost_modeling/">笔记 11</a>）。</p>
+<h3 id="63">6.3 本可以一锤定音的那次测量<a class="headerlink" href="#63" title="Permanent link">&para;</a></h3>
+<p>有一个计数器能区分上面所有假设：<strong>KV cache 利用率</strong>（<code>vllm:gpu_cache_usage_perc</code> 或等价物），加上抢占计数器。</p>
+<ul>
+<li>缓存利用率贴近 100% 且抢占上升 → 受 KV 约束；上下文这一轴是真实且起作用的。</li>
+<li>三套配置的缓存利用率都停在 30% → 上下文这一轴从未被触发，真正的约束是 <code>max_num_seqs</code> 或施加的负载。</li>
+</ul>
+<p>把这一条时间序列和 TTFT、ITL 一起记录下来，就能把一份含糊的网格变成一份可归因的网格。这是我第一个会加进测试框架的东西。</p>
+<div class="admonition quote">
+<p class="admonition-title">把这段说出来</p>
+<p>KV cache 是每序列每 token <span class="arithmatex">\(2 \cdot n_{\text{layers}} \cdot n_{\text{kv heads}} \cdot d_{\text{head}}\)</span> 字节——Llama 3 8B 是 128 KiB，70B 是 320 KiB。在跑 8B 的 80 GB H100 上，权重占 16 GB，剩下约 54 GB 的 KV 预算在 2K 上下文下能买到 202 条并发序列，而在 128K 下只有 3 条，因为并发按 <span class="arithmatex">\(1/S\)</span> 缩放。这就是为什么卡住并发的是 KV 而不是权重，也是 PagedAttention 为什么重要：按 <code>max_model_len</code> 给每条序列预留会浪费掉 60–80% 的缓存，而 16 token 的 block 把浪费限制在每条序列一个 block 以内。GQA 和 MLA 从架构侧攻击同一个常数，其中 MLA 尤其把 decode 注意力的算术强度提高了两个数量级，所以它既是容量优化、也同样是带宽优化。</p>
+</div>
+<hr />
+<h2 id="_4">常见追问<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<p><strong>1. 算一下 8×H100 上 Llama 3 70B 在 8K 上下文时的最大 batch。</strong>
+<span class="arithmatex">\(\text{KV}_{\text{tok}} = 2 \times 80 \times 8 \times 128 \times 2 = 327{,}680\)</span> B = 320 KiB。预算 <span class="arithmatex">\(= 640 \times 0.9 - 141.2 - 12 \approx 423\)</span> GB。8K 时每序列 <span class="arithmatex">\(320\ \text{KiB} \times 8192 = 2.68\)</span> GB，所以 <span class="arithmatex">\(B_{\max} \approx 157\)</span>。然后检查另外两个天花板——<code>max_num_seqs</code>（默认 256，不起约束）和 ITL SLO：batch 157 时每卡每步要读 <span class="arithmatex">\(17.65 + 42\)</span> GB，超出 30 ms SLO 允许的量，所以<strong>起约束的是 SLO，大约在 batch 90，而不是显存</strong>。<strong>说出是哪个天花板在约束</strong>才是答案；算术只是到达那里的方式。</p>
+<p><strong>2. 为什么卡住并发的是 KV cache 而不是权重？</strong>
+权重只付一次：8B 模型 16.1 GB，占 H100 的 20%。KV 按「每序列每 token」付费，随「并发 × 上下文」无界增长。2K 上下文下，第 202 条序列已经消耗了 54 GB 的 KV，而权重始终是那 16 GB。唯一由权重主导的区间是「很大的模型跑在很少的硬件上」——70B 跑在 2×H100 上只剩约 19 GB KV 预算，8K 时约 7 条序列——而那个区间恰恰是你该加张量并行的时候，TP 会把每卡权重除掉，把 KV 预算还回来。</p>
+<p><strong>3. PagedAttention 相对连续 KV 布局的实际开销是多少？</strong>
+Kernel 要付一次间接寻址：读 block table、gather 不连续的 block，历史上相对理想的连续 kernel 约 5–15%，此后随着 FlashAttention 系列 kernel 原生支持分页而收窄。这点开销轻松被赚回——收回 60–80% 被浪费的显存会成倍提高可达 batch size，而吞吐随 batch 增长远比 15% 快得多。这笔交易是「用很小的常数因子 kernel 成本换很大的容量收益」，只要显存是起约束的那一项，它就是对的交易。在 batch 1 下它就是错的交易——这也说明它是一项<strong>服务</strong>优化，而不是通用优化。</p>
+<p><strong>4. Prefix caching 在基准里给了 90% 的 TTFT 降幅，生产上却毫无效果，为什么？</strong>
+几乎肯定是命中率。基准重放同一批 prompt；生产有流量多样性，而 LRU 池是有限的——54 GB 预算、128 KiB/token，你只能存下约 44 万 token 的前缀，也就是几百段对话，不是几十万段。先看命中率指标。第二个候选原因：共享内容不是<strong>前缀</strong>。匹配从位置 0 开始，所以放在用户内容<strong>之后</strong>的共享系统提示对缓存是不可见的。第三：<code>extra_keys</code> 分叉——不同 LoRA adapter 或多模态输入会让相同 token id 产生不同哈希。</p>
+<p><strong>5. 什么时候你</strong>不会<strong>开启 prefix caching？</strong>
+命中率接近零、且显存是起约束的那一项时，因为缓存的 block 占着本可以装活跃序列的池空间。实践中驱逐策略让这几乎无害——没有引用的 block 会按需被驱逐，所以缓存永远不会导致抢占——这也是它在 vLLM V1 里默认开启的原因。更现实的关闭理由偏向正确性：在多租户部署里，共享缓存是一条跨请求侧信道，除非按租户加 key。<code>cache_salt</code> 存在的意义正在于此，在偏安全的对话里主动提到它是一个很好的信号。</p>
+<p><strong>6. FP8 KV cache 能让吞吐翻倍吗？</strong>
+它在固定上下文下让<strong>并发</strong>翻倍，并把 decode step 的 KV 项减半。这是否让吞吐翻倍，取决于哪一项本来占主导。2K 上下文、batch 32 时，KV 是 8.6 GB 而权重是 16.1 GB，把 KV 减半只让单步耗时降约 21%——有意义，但不是翻倍。而在 32K 上下文下，KV 是权重项的好几倍，收益逼近 2×，并发增益还会叠加上去。<strong>FP8 KV 是一项长上下文优化</strong>，不指明上下文长度就报一个加速倍数，是要避免的错误。</p>
+<p><strong>7. 一个 671B 的 MLA 模型 KV cache 比 8B 的 Llama 还小，这怎么可能？代价是什么？</strong>
+KV 大小取决于「层数 × KV 头维度 × 2」，而不取决于参数量——而 MLA 用一个共享的低秩 latent 取代了每 head 的 K 和 V，于是那个 2 连同头的重数一起消失了：61 层 × 576 维 × 2 字节 ≈ 69 KiB/token。代价是使用时重建每 head K/V 的额外投影 FLOPs，加上复杂得多的注意力 kernel 和一条解耦的 RoPE 路径。两项代价都落在计算上，而 decode 的计算是过剩的，所以在 memory-bound 区间里这笔交易接近免费——这也正是 MLA 为什么是<strong>提高 decode 注意力强度</strong>，而不只是<strong>缩小缓存</strong>。</p>
+<p><strong>8. 你的 GPU 报告 KV cache 利用率 95%。这是好事还是坏事？</strong>
+单看它是有歧义的，所以这是个好问题。高利用率 + 零抢占 + 空等待队列，意味着你在高效使用池子——好事。高利用率<strong>加上</strong> <code>num_preemptions_total</code> 在上升，意味着你在颠簸：请求被逐出又被重算，烧掉 prefill 算力并制造 TTFT 断崖。能区分二者的测量是<strong>抢占计数器</strong>，不是利用率仪表。如果确实在颠簸，按代价从低到高的杠杆是：FP8 KV cache（白送 2× 容量）、降低 <code>max_num_seqs</code>（用吞吐换稳定）、在<strong>请求侧</strong>收紧 <code>max_model_len</code>、或者加卡。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

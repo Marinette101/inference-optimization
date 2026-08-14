@@ -1,0 +1,1715 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU">
+      
+      
+        <meta name="author" content="linghuanym">
+      
+      
+        <link rel="canonical" href="https://marinette101.github.io/inference-optimization/04_diagnostic_playbook/">
+      
+      
+        <link rel="prev" href="../03_kv_cache/">
+      
+      
+        <link rel="next" href="../05_quantization/">
+      
+      
+        
+          <link rel="alternate" href="./" hreflang="en">
+        
+          <link rel="alternate" href="../zh/04_diagnostic_playbook/" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Note 4 - The Diagnostic Playbook - LLM Inference Performance & Cost Optimization</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/custom.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#note-4-the-diagnostic-playbook" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="LLM Inference Performance &amp; Cost Optimization" class="md-header__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            LLM Inference Performance & Cost Optimization
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Note 4 - The Diagnostic Playbook
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh/04_diagnostic_playbook/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="LLM Inference Performance &amp; Cost Optimization" class="md-nav__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    LLM Inference Performance & Cost Optimization
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Problem Statement & Curriculum
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_prefill_vs_decode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 1 - Prefill vs Decode - Two Different Machines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_batching/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 2 - Batching - The Throughput/Latency Surface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_kv_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 3 - KV Cache - The Real Capacity Constraint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 4 - The Diagnostic Playbook
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 4 - The Diagnostic Playbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#part-0-before-touching-anything-compute-three-numbers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 0: Before Touching Anything, Compute Three Numbers
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 0: Before Touching Anything, Compute Three Numbers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-measurement-inventory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Measurement Inventory
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-1-ttft-is-too-high" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 1: TTFT Is Too High
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-2-itl-tpot-is-too-high" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 2: ITL / TPOT Is Too High
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-3-throughput-is-too-low" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 3: Throughput Is Too Low
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-4-cost-per-token-is-too-high" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 4: Cost Per Token Is Too High
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-5-a-60-second-triage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 5: A 60-Second Triage
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 5: A 60-Second Triage">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-four-signatures-side-by-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Four Signatures, Side by Side
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-follow-up-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common Follow-Up Questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../05_quantization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 5 - Quantization - What Each Kind Actually Buys
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../06_attention_kernels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 6 - Attention Kernels - FlashAttention and Online Softmax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../07_parallelism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 7 - Parallelism for Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../08_speculative_decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 8 - Speculative Decoding
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../09_confidential_computing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 9 - Confidential Computing Overhead
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../10_disaggregated_serving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 10 - Disaggregated Prefill/Decode Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../11_cost_modeling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 11 - Cost Modeling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../12_hands_on_lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 12 - The Hands-On Lab
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_numbers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix A - Numbers You Should Know Cold
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_interview_checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix B - Interview Readiness Checklist
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_reading_list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix C - Primary Source Reading List
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#part-0-before-touching-anything-compute-three-numbers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 0: Before Touching Anything, Compute Three Numbers
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 0: Before Touching Anything, Compute Three Numbers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-measurement-inventory" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Measurement Inventory
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-1-ttft-is-too-high" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 1: TTFT Is Too High
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-2-itl-tpot-is-too-high" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 2: ITL / TPOT Is Too High
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-3-throughput-is-too-low" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 3: Throughput Is Too Low
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-4-cost-per-token-is-too-high" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 4: Cost Per Token Is Too High
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-5-a-60-second-triage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 5: A 60-Second Triage
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 5: A 60-Second Triage">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-four-signatures-side-by-side" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Four Signatures, Side by Side
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-follow-up-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common Follow-Up Questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="note-4-the-diagnostic-playbook">Note 4: The Diagnostic Playbook<a class="headerlink" href="#note-4-the-diagnostic-playbook" title="Permanent link">&para;</a></h1>
+<p>This is the synthesis note — the one to reread the morning of the interview. Notes 1–3 built the
+causal model; this one turns it into a procedure for the question that actually gets asked:
+<em>"metric X is bad on this deployment. What do you look at?"</em></p>
+<p>Every branch below has the same three parts, because a diagnosis without a confirming measurement
+is a guess, and a fix without a stated trade-off is a rumour:</p>
+<blockquote>
+<p><strong>cause → the measurement that confirms it → the fix and what it costs</strong></p>
+</blockquote>
+<hr />
+<h2 id="part-0-before-touching-anything-compute-three-numbers">Part 0: Before Touching Anything, Compute Three Numbers<a class="headerlink" href="#part-0-before-touching-anything-compute-three-numbers" title="Permanent link">&para;</a></h2>
+<p>Diagnosis is comparing observed against predicted. Without a prediction there is nothing to compare
+against, and you end up trying knobs. Ninety seconds with the model card gives you all three:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">#</th>
+<th style="text-align: left;">Number</th>
+<th style="text-align: left;">Formula</th>
+<th style="text-align: right;">Llama 3 8B on 1×H100</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;"><strong>Weight bytes</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\(P \times w\)</span></td>
+<td style="text-align: right;">16.1 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">2</td>
+<td style="text-align: left;"><strong>KV per token</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\(2 n_L n_{\text{kv}} d_h b\)</span></td>
+<td style="text-align: right;">128 KiB</td>
+</tr>
+<tr>
+<td style="text-align: left;">3</td>
+<td style="text-align: left;"><strong>ITL floor</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\((Pw + B S \text{KV}_{\text{tok}}) / \beta\)</span></td>
+<td style="text-align: right;">7.4 ms at <span class="arithmatex">\(B{=}32\)</span>, <span class="arithmatex">\(S{=}2048\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>Then the two derived quantities that every branch below refers to:</p>
+<div class="arithmatex">\[
+\text{MBU} = \frac{P w + B \cdot S \cdot \text{KV}_{\text{tok}}}{T_{\text{step}} \cdot \beta}
+\qquad
+B_{\max} = \frac{u M_{\text{HBM}} - Pw - R}{\text{KV}_{\text{tok}} \cdot S}
+\]</div>
+<p><strong>Observed ITL ÷ predicted ITL floor is the single most informative ratio in serving diagnostics.</strong>
+A ratio near 1.3–1.6 (MBU 60–80%) means the memory system is the constraint and the only remaining
+levers move bytes. A ratio of 3 means most of your step time is <em>not</em> reading weights, and
+something fixable is eating it.</p>
+<h3 id="the-measurement-inventory">The Measurement Inventory<a class="headerlink" href="#the-measurement-inventory" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Layer</th>
+<th style="text-align: left;">Signal</th>
+<th style="text-align: left;">Source (vLLM naming)</th>
+<th style="text-align: left;">What it tells you</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Latency split</strong></td>
+<td style="text-align: left;">queue / prefill / decode time</td>
+<td style="text-align: left;"><code>vllm:request_queue_time_seconds</code>, <code>..._prefill_time_seconds</code>, <code>..._decode_time_seconds</code></td>
+<td style="text-align: left;">Which phase owns the latency — <strong>always look here first</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Scheduler</strong></td>
+<td style="text-align: left;">running / waiting counts</td>
+<td style="text-align: left;"><code>vllm:num_requests_running</code>, <code>vllm:num_requests_waiting</code></td>
+<td style="text-align: left;">Saturated vs demand-limited</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Capacity</strong></td>
+<td style="text-align: left;">KV utilization</td>
+<td style="text-align: left;"><code>vllm:gpu_cache_usage_perc</code></td>
+<td style="text-align: left;">How close to the memory ceiling</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Thrash</strong></td>
+<td style="text-align: left;">preemptions</td>
+<td style="text-align: left;"><code>vllm:num_preemptions_total</code></td>
+<td style="text-align: left;">Past the ceiling — the unambiguous signal</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Work per step</strong></td>
+<td style="text-align: left;">tokens per iteration</td>
+<td style="text-align: left;"><code>vllm:iteration_tokens_total</code></td>
+<td style="text-align: left;">Whether the token budget binds</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Reuse</strong></td>
+<td style="text-align: left;">prefix cache hit rate</td>
+<td style="text-align: left;"><code>vllm:prefix_cache_hits_total / queries_total</code></td>
+<td style="text-align: left;">How much prefill you are avoiding</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Traffic shape</strong></td>
+<td style="text-align: left;">prompt / generation length</td>
+<td style="text-align: left;"><code>vllm:request_prompt_tokens</code>, <code>..._generation_tokens</code></td>
+<td style="text-align: left;">Which phase the traffic even stresses</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Hardware</strong></td>
+<td style="text-align: left;">memory bandwidth active</td>
+<td style="text-align: left;">DCGM <code>DCGM_FI_PROF_DRAM_ACTIVE</code></td>
+<td style="text-align: left;">The real MBU proxy</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Hardware</strong></td>
+<td style="text-align: left;">tensor pipe active</td>
+<td style="text-align: left;">DCGM <code>DCGM_FI_PROF_PIPE_TENSOR_ACTIVE</code></td>
+<td style="text-align: left;">Real compute utilization</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Hardware</strong></td>
+<td style="text-align: left;">NVLink bytes</td>
+<td style="text-align: left;">DCGM <code>DCGM_FI_PROF_NVLINK_*_BYTES</code></td>
+<td style="text-align: left;">Collective overhead from TP</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition danger">
+<p class="admonition-title">The metric that will mislead you</p>
+<p><code>nvidia-smi</code> "GPU-Util" reports whether <em>any</em> kernel was resident during the sampling interval.
+A decode loop at batch 1 and at batch 128 both read ~100%. It cannot distinguish saturated from
+idle-but-busy, and treating it as a utilization signal is the most common self-inflicted wound
+in this space. Use <code>DRAM_ACTIVE</code> and <code>PIPE_TENSOR_ACTIVE</code>.</p>
+</div>
+<hr />
+<h2 id="part-1-ttft-is-too-high">Part 1: TTFT Is Too High<a class="headerlink" href="#part-1-ttft-is-too-high" title="Permanent link">&para;</a></h2>
+<pre class="mermaid"><code>flowchart TD
+    A["TTFT too high"] --&gt; B{"queue_time vs&lt;br&gt;prefill_time?"}
+    B --&gt;|"queue dominates"| C{"num_preemptions&lt;br&gt;rising?"}
+    B --&gt;|"prefill dominates"| D{"prompt length&lt;br&gt;distribution?"}
+    B --&gt;|"neither — gap unexplained"| E["Measured client-side&lt;br&gt;network / tokenizer / cold start"]
+
+    C --&gt;|yes| C1["&lt;b&gt;KV thrashing&lt;/b&gt;&lt;br&gt;fix: FP8 KV · ↓max_num_seqs · more HBM"]
+    C --&gt;|no| C2{"running &amp;lt;&lt;br&gt;max_num_seqs?"}
+    C2 --&gt;|yes| C3["&lt;b&gt;Token-budget bound&lt;/b&gt;&lt;br&gt;fix: ↑max_num_batched_tokens"]
+    C2 --&gt;|no| C4["&lt;b&gt;Genuinely saturated&lt;/b&gt;&lt;br&gt;fix: capacity · admission control · shed load"]
+
+    D --&gt;|"long prompts"| D1{"S &amp;gt; P/(n_L·d)?"}
+    D1 --&gt;|yes| D2["&lt;b&gt;Quadratic attention&lt;/b&gt;&lt;br&gt;fix: shorter context · disaggregate prefill"]
+    D1 --&gt;|no| D3{"prefix hit rate?"}
+    D3 --&gt;|low| D4["&lt;b&gt;Wasted prefill&lt;/b&gt;&lt;br&gt;fix: enable/repair prefix caching · reorder prompt"]
+    D3 --&gt;|high| D5{"chunk &amp;lt; 512 tok?"}
+    D5 --&gt;|yes| D6["&lt;b&gt;Below the ridge point&lt;/b&gt;&lt;br&gt;fix: ↑max_num_batched_tokens"]
+    D5 --&gt;|no| D7["&lt;b&gt;At the compute floor&lt;/b&gt;&lt;br&gt;fix: more FLOPs · TP · FP8"]</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Cause</th>
+<th style="text-align: left;">Confirming measurement</th>
+<th style="text-align: left;">Fix</th>
+<th style="text-align: left;">Cost of the fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Server saturated</strong></td>
+<td style="text-align: left;"><code>num_requests_waiting</code> persistently &gt; 0; throughput flat while TTFT climbs</td>
+<td style="text-align: left;">Add replicas; admission control; shed load</td>
+<td style="text-align: left;">Money, or rejected requests</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>KV thrashing</strong></td>
+<td style="text-align: left;"><code>num_preemptions_total</code> rising; <code>gpu_cache_usage_perc</code> ~100%</td>
+<td style="text-align: left;">FP8 KV cache (2× capacity); lower <code>max_num_seqs</code>; larger GPU</td>
+<td style="text-align: left;">Accuracy at long context; throughput</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Token budget too small</strong></td>
+<td style="text-align: left;"><code>iteration_tokens_total</code> pinned at <code>max_num_batched_tokens</code> while <code>running &lt; max_num_seqs</code></td>
+<td style="text-align: left;">Raise <code>--max-num-batched-tokens</code></td>
+<td style="text-align: left;">ITL spikes return (Note 2 §3.1)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Long prompts, quadratic regime</strong></td>
+<td style="text-align: left;">Prompt histogram p95 &gt; <span class="arithmatex">\(P/(n_L d)\)</span> (≈61K for 8B)</td>
+<td style="text-align: left;">Reduce context; disaggregate prefill; sparse/local attention</td>
+<td style="text-align: left;">Quality or fleet complexity</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Prefix cache not hit</strong></td>
+<td style="text-align: left;"><code>prefix_cache_hits / queries</code> low despite shared content</td>
+<td style="text-align: left;">Enable caching; move shared content to the front; check <code>cache_salt</code>/LoRA divergence</td>
+<td style="text-align: left;">Cross-tenant isolation must be handled</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Prefill chunks too small</strong></td>
+<td style="text-align: left;"><code>max_num_batched_tokens</code> &lt; 512</td>
+<td style="text-align: left;">Raise it above ~512</td>
+<td style="text-align: left;">ITL spikes</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Cold start only</strong></td>
+<td style="text-align: left;">Only the first requests after deploy are slow</td>
+<td style="text-align: left;">Pre-warm; CUDA graph capture at startup; faster weight loading</td>
+<td style="text-align: left;">Startup time, not steady state — see <a href="../09_confidential_computing/">Note 9</a></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Measured client-side</strong></td>
+<td style="text-align: left;">Server-side <code>request_prefill_time</code> is fine, client TTFT is not</td>
+<td style="text-align: left;">Look at network, LB, tokenizer, streaming buffer</td>
+<td style="text-align: left;">—</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition tip">
+<p class="admonition-title">The one-sentence version</p>
+<p><strong>TTFT is a queueing metric before it is a compute metric.</strong> Under load, <code>queue_time</code> usually
+dominates <code>prefill_time</code>, so the first split is always queue-vs-prefill, and the first two
+counters are <code>num_requests_waiting</code> and <code>num_preemptions_total</code>.</p>
+</div>
+<hr />
+<h2 id="part-2-itl-tpot-is-too-high">Part 2: ITL / TPOT Is Too High<a class="headerlink" href="#part-2-itl-tpot-is-too-high" title="Permanent link">&para;</a></h2>
+<pre class="mermaid"><code>flowchart TD
+    A["ITL too high"] --&gt; B{"observed ITL ÷&lt;br&gt;predicted floor"}
+    B --&gt;|"1.0 – 1.6 · MBU 60–80%"| C["&lt;b&gt;At the bandwidth floor.&lt;/b&gt;&lt;br&gt;Only 3 levers exist"]
+    B --&gt;|"&amp;gt; 2 · MBU &amp;lt; 50%"| D{"p99 ≫ p50?"}
+
+    C --&gt; C1["1. Move fewer bytes&lt;br&gt;FP8 weights · FP8 KV · GQA/MLA model"]
+    C --&gt; C2["2. Buy more bandwidth&lt;br&gt;↑TP · H200/B200"]
+    C --&gt; C3["3. Carry fewer sequences&lt;br&gt;↓batch — costs throughput"]
+
+    D --&gt;|yes| D1["&lt;b&gt;Head-of-line blocking&lt;/b&gt;&lt;br&gt;fix: chunked prefill · ↓chunk size"]
+    D --&gt;|no| E{"num_requests_running?"}
+    E --&gt;|"at max"| F{"NVLink bytes high?"}
+    E --&gt;|"low"| E1["&lt;b&gt;Not a problem&lt;/b&gt;&lt;br&gt;small batch = low ITL by design"]
+    F --&gt;|yes| F1["&lt;b&gt;Collective overhead&lt;/b&gt;&lt;br&gt;fix: ↓TP · keep TP in one NVLink domain"]
+    F --&gt;|no| G{"CUDA graphs on?"}
+    G --&gt;|"no / eager"| G1["&lt;b&gt;Launch overhead&lt;/b&gt;&lt;br&gt;fix: disable enforce_eager"]
+    G --&gt;|yes| G2["&lt;b&gt;Sampling / logits overhead&lt;/b&gt;&lt;br&gt;fix: simplify sampling · check guided decoding, logprobs"]</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Cause</th>
+<th style="text-align: left;">Confirming measurement</th>
+<th style="text-align: left;">Fix</th>
+<th style="text-align: left;">Cost of the fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>At the bandwidth floor</strong></td>
+<td style="text-align: left;">MBU 60–80%; observed ≈ 1.3× predicted</td>
+<td style="text-align: left;">FP8 W8A8 (~2×); FP8 KV (long context); raise TP; newer GPU</td>
+<td style="text-align: left;">Accuracy; cost per token rises with TP</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Batch too large for the SLO</strong></td>
+<td style="text-align: left;">ITL tracks the Note 2 §2.1 curve exactly</td>
+<td style="text-align: left;">Lower <code>max_num_seqs</code></td>
+<td style="text-align: left;">Throughput falls, cost/token rises</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Head-of-line blocking</strong></td>
+<td style="text-align: left;">p99 ITL ≫ p50; spikes correlate with long prompts</td>
+<td style="text-align: left;">Enable/tune chunked prefill; <code>long_prefill_token_threshold</code></td>
+<td style="text-align: left;">Slight TTFT regression</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Collective overhead</strong></td>
+<td style="text-align: left;">NVLink bytes high; ITL ≫ floor at high TP; scaling sublinear</td>
+<td style="text-align: left;">Lower TP; ensure TP stays inside one host</td>
+<td style="text-align: left;">Less aggregate bandwidth; may not fit</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Kernel launch overhead</strong></td>
+<td style="text-align: left;"><code>enforce_eager=True</code>; ITL floor-bound at small batch; low DRAM_ACTIVE</td>
+<td style="text-align: left;">Enable CUDA graphs</td>
+<td style="text-align: left;">Startup time, memory for graphs</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Sampling overhead</strong></td>
+<td style="text-align: left;">ITL high only for requests with logprobs / guided decoding / beam</td>
+<td style="text-align: left;">Simplify sampling; batch the constraint compilation</td>
+<td style="text-align: left;">Feature loss</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Context growth within a request</strong></td>
+<td style="text-align: left;">ITL rises monotonically as generation proceeds</td>
+<td style="text-align: left;">Expected — quantify with <span class="arithmatex">\(B S \text{KV}_{\text{tok}}\)</span>; FP8 KV to flatten it</td>
+<td style="text-align: left;">Accuracy</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>TP spanning hosts</strong></td>
+<td style="text-align: left;">Collective time ≫ NVLink-domain estimate</td>
+<td style="text-align: left;">Use PP across hosts, TP within</td>
+<td style="text-align: left;">Pipeline bubbles (<a href="../07_parallelism/">Note 7</a>)</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="part-3-throughput-is-too-low">Part 3: Throughput Is Too Low<a class="headerlink" href="#part-3-throughput-is-too-low" title="Permanent link">&para;</a></h2>
+<p>The first question is not about the server at all:</p>
+<pre class="mermaid"><code>flowchart TD
+    A["Throughput too low"] --&gt; B{"num_requests_waiting&lt;br&gt;≈ 0 ?"}
+    B --&gt;|yes| B1["&lt;b&gt;Demand-limited.&lt;/b&gt;&lt;br&gt;The server is not the problem.&lt;br&gt;Raise offered load before tuning anything"]
+    B --&gt;|no| C{"gpu_cache_usage_perc"}
+    C --&gt;|"~100% + preemptions"| C1["&lt;b&gt;KV-capacity-bound&lt;/b&gt;&lt;br&gt;FP8 KV · shorter context · more HBM · GQA model"]
+    C --&gt;|"&amp;lt; 60%"| D{"running == max_num_seqs?"}
+    D --&gt;|yes| D1["&lt;b&gt;Sequence-cap-bound&lt;/b&gt;&lt;br&gt;↑max_num_seqs — free win"]
+    D --&gt;|no| E{"iteration_tokens&lt;br&gt;== budget?"}
+    E --&gt;|yes| E1["&lt;b&gt;Token-budget-bound&lt;/b&gt;&lt;br&gt;↑max_num_batched_tokens"]
+    E --&gt;|no| F{"DRAM_ACTIVE vs&lt;br&gt;TENSOR_ACTIVE"}
+    F --&gt;|"DRAM high"| F1["&lt;b&gt;Bandwidth-bound&lt;/b&gt; — expected for decode&lt;br&gt;quantize · more GPUs"]
+    F --&gt;|"TENSOR high"| F2["&lt;b&gt;Compute-bound&lt;/b&gt; — prefill-heavy traffic&lt;br&gt;more FLOPs · disaggregate"]</code></pre>
+<p>The first box matters more than the rest combined. <strong>A large fraction of "our throughput is low"
+reports are load-generator problems</strong>, and asking "what was <code>num_requests_waiting</code>?" before
+proposing any fix is both the correct engineering move and a strong signal in an interview. It is
+also exactly the failure mode described in <a href="../02_batching/">Note 2 §5.1</a>.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Cause</th>
+<th style="text-align: left;">Confirming measurement</th>
+<th style="text-align: left;">Fix</th>
+<th style="text-align: left;">Cost of the fix</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Demand-limited</strong></td>
+<td style="text-align: left;"><code>num_requests_waiting</code> ≈ 0; GPU idle between steps</td>
+<td style="text-align: left;">Raise concurrency in the client</td>
+<td style="text-align: left;">None — it was never a server issue</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>KV-capacity-bound</strong></td>
+<td style="text-align: left;">Cache usage ~100%, preemptions &gt; 0</td>
+<td style="text-align: left;">FP8 KV; shorter <code>max_model_len</code>; more/larger GPUs; GQA-or-MLA model</td>
+<td style="text-align: left;">Accuracy; capability; money</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Sequence-cap-bound</strong></td>
+<td style="text-align: left;"><code>running == max_num_seqs</code> with cache usage &lt; 60%</td>
+<td style="text-align: left;">Raise <code>--max-num-seqs</code></td>
+<td style="text-align: left;">ITL rises along the §2.1 curve</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Token-budget-bound</strong></td>
+<td style="text-align: left;"><code>iteration_tokens_total</code> pinned at the budget</td>
+<td style="text-align: left;">Raise <code>--max-num-batched-tokens</code></td>
+<td style="text-align: left;">ITL spikes</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Bandwidth-bound</strong></td>
+<td style="text-align: left;">DRAM_ACTIVE 70–80%, all caps unbound</td>
+<td style="text-align: left;">FP8; more GPUs; higher-bandwidth part</td>
+<td style="text-align: left;">Accuracy; money</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Compute-bound (prefill-heavy)</strong></td>
+<td style="text-align: left;">TENSOR_ACTIVE high; prompt ≫ generation length</td>
+<td style="text-align: left;">More FLOPs; disaggregate prefill onto compute-dense parts</td>
+<td style="text-align: left;">Fleet complexity</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Wasted prefill</strong></td>
+<td style="text-align: left;">Low prefix hit rate on shared-prefix traffic</td>
+<td style="text-align: left;">Prefix caching</td>
+<td style="text-align: left;">Isolation concerns</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="part-4-cost-per-token-is-too-high">Part 4: Cost Per Token Is Too High<a class="headerlink" href="#part-4-cost-per-token-is-too-high" title="Permanent link">&para;</a></h2>
+<div class="arithmatex">\[
+\text{Cost per } 10^6 \text{ tokens} = \frac{\text{\$/GPU-hr} \times N_{\text{GPU}}}{\text{tokens/hr}} \times 10^6
+= \frac{\text{\$/GPU-hr} \times N_{\text{GPU}} \times 10^6}{3600 \times \text{tok/s} \times U}
+\]</div>
+<p>where <span class="arithmatex">\(U\)</span> is the fraction of wall-clock time the fleet is actually serving. <strong><span class="arithmatex">\(U\)</span> is usually the
+biggest term and almost never the one people optimize.</strong> A perfectly tuned server at 25% utilization
+costs four times as much per token as a mediocre one at 100%.</p>
+<pre class="mermaid"><code>flowchart TD
+    A["Cost/token too high"] --&gt; B{"Fleet utilization U?"}
+    B --&gt;|"&amp;lt; 50%"| B1["&lt;b&gt;Utilization is the lever.&lt;/b&gt;&lt;br&gt;consolidate · autoscale · multiplex models · spot/preemptible&lt;br&gt;&lt;i&gt;up to 2–4× — larger than any kernel win&lt;/i&gt;"]
+    B --&gt;|"&amp;gt; 70%"| C{"TP degree minimal&lt;br&gt;for the model to fit?"}
+    C --&gt;|no| C1["&lt;b&gt;Over-parallelized&lt;/b&gt;&lt;br&gt;TP=8 → TP=4 nearly halves cost&lt;br&gt;if ITL SLO still holds"]
+    C --&gt;|yes| D{"Quantized?"}
+    D --&gt;|no| D1["&lt;b&gt;FP8 W8A8&lt;/b&gt;&lt;br&gt;~1.5–2× throughput on Hopper+"]
+    D --&gt;|yes| E{"Prefix hit rate&lt;br&gt;vs traffic shape?"}
+    E --&gt;|"low but shareable"| E1["&lt;b&gt;Prefix caching&lt;/b&gt;&lt;br&gt;cuts prefill cost by the shared fraction"]
+    E --&gt;|"already good"| F{"$ per TB/s of the&lt;br&gt;chosen accelerator?"}
+    F --&gt; F1["&lt;b&gt;Accelerator choice.&lt;/b&gt;&lt;br&gt;decode → $/TB-per-s and $/GB&lt;br&gt;prefill → $/PFLOP"]</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Lever</th>
+<th style="text-align: right;">Typical magnitude</th>
+<th style="text-align: left;">When it applies</th>
+<th style="text-align: left;">Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Raise fleet utilization</td>
+<td style="text-align: right;"><strong>1.5–4×</strong></td>
+<td style="text-align: left;">Any fleet under ~60% busy</td>
+<td style="text-align: left;">Scheduling complexity, cold starts</td>
+</tr>
+<tr>
+<td style="text-align: left;">Reduce TP degree to the minimum that fits</td>
+<td style="text-align: right;">1.5–2×</td>
+<td style="text-align: left;">Over-provisioned latency configs</td>
+<td style="text-align: left;">ITL rises; must re-verify SLO</td>
+</tr>
+<tr>
+<td style="text-align: left;">FP8 W8A8</td>
+<td style="text-align: right;">1.5–2×</td>
+<td style="text-align: left;">Hopper or newer</td>
+<td style="text-align: left;">Small accuracy loss; eval required</td>
+</tr>
+<tr>
+<td style="text-align: left;">Weight-only INT4</td>
+<td style="text-align: right;">1–3× <strong>at low batch only</strong></td>
+<td style="text-align: left;">Latency-bound, small-batch serving</td>
+<td style="text-align: left;"><em>Negative</em> at high batch (<a href="../05_quantization/">Note 5</a>)</td>
+</tr>
+<tr>
+<td style="text-align: left;">FP8 KV cache</td>
+<td style="text-align: right;">1.2–2×</td>
+<td style="text-align: left;">Long-context traffic</td>
+<td style="text-align: left;">Long-context accuracy</td>
+</tr>
+<tr>
+<td style="text-align: left;">Prefix caching</td>
+<td style="text-align: right;">up to 1/(1 − shared fraction) on prefill</td>
+<td style="text-align: left;">Shared system prompts, agents, multi-turn</td>
+<td style="text-align: left;">Isolation</td>
+</tr>
+<tr>
+<td style="text-align: left;">Right-size the model</td>
+<td style="text-align: right;">2–10×</td>
+<td style="text-align: left;">When a smaller model meets quality bar</td>
+<td style="text-align: left;">Quality; eval effort</td>
+</tr>
+<tr>
+<td style="text-align: left;">Disaggregate P/D</td>
+<td style="text-align: right;">1.2–1.5× at scale</td>
+<td style="text-align: left;">Large fleets, mixed traffic</td>
+<td style="text-align: left;">Complexity, KV transfer (<a href="../10_disaggregated_serving/">Note 10</a>)</td>
+</tr>
+<tr>
+<td style="text-align: left;">Accelerator swap on $/bandwidth</td>
+<td style="text-align: right;">varies</td>
+<td style="text-align: left;">Decode-dominated fleets</td>
+<td style="text-align: left;">Migration cost</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The ordering is the insight.</strong> Utilization and model choice dwarf kernel-level work, and the
+first question when handed "reduce serving cost" should be about traffic and fleet shape, not about
+the engine. <a href="../11_cost_modeling/">Note 11</a> works the arithmetic end to end.</p>
+<hr />
+<h2 id="part-5-a-60-second-triage">Part 5: A 60-Second Triage<a class="headerlink" href="#part-5-a-60-second-triage" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="c1"># 1. What is the traffic actually made of? Prefill- or decode-dominated?</span>
+curl<span class="w"> </span>-s<span class="w"> </span>localhost:8000/metrics<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s1">&#39;request_(prompt|generation)_tokens_sum&#39;</span>
+
+<span class="c1"># 2. Where is the latency? queue vs prefill vs decode.</span>
+curl<span class="w"> </span>-s<span class="w"> </span>localhost:8000/metrics<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s1">&#39;request_(queue|prefill|decode)_time_seconds_sum&#39;</span>
+
+<span class="c1"># 3. Saturated, or demand-limited?</span>
+curl<span class="w"> </span>-s<span class="w"> </span>localhost:8000/metrics<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s1">&#39;num_requests_(running|waiting)&#39;</span>
+
+<span class="c1"># 4. At the memory ceiling? Thrashing?</span>
+curl<span class="w"> </span>-s<span class="w"> </span>localhost:8000/metrics<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s1">&#39;gpu_cache_usage_perc|num_preemptions_total&#39;</span>
+
+<span class="c1"># 5. Is the token budget the binding cap?</span>
+curl<span class="w"> </span>-s<span class="w"> </span>localhost:8000/metrics<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s1">&#39;iteration_tokens_total&#39;</span>
+
+<span class="c1"># 6. Is prefill work being wasted?</span>
+curl<span class="w"> </span>-s<span class="w"> </span>localhost:8000/metrics<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s1">&#39;prefix_cache_(queries|hits)_total&#39;</span>
+
+<span class="c1"># 7. Real hardware utilization — not nvidia-smi.</span>
+dcgmi<span class="w"> </span>dmon<span class="w"> </span>-e<span class="w"> </span><span class="m">1002</span>,1004,1005<span class="w"> </span>-c<span class="w"> </span><span class="m">10</span><span class="w">     </span><span class="c1"># SM_ACTIVE, PIPE_TENSOR_ACTIVE, DRAM_ACTIVE</span>
+</code></pre></div>
+<p>Then compute the ratio that interprets all of it:</p>
+<div class="highlight"><pre><span></span><code>predicted_ITL_floor = (weight_bytes + batch * context * kv_per_token) / hbm_bandwidth
+observed / predicted  →  1.3–1.6 = healthy, memory-bound
+                         &gt; 2.0    = something other than memory is eating the step
+</code></pre></div>
+<h3 id="the-four-signatures-side-by-side">The Four Signatures, Side by Side<a class="headerlink" href="#the-four-signatures-side-by-side" title="Permanent link">&para;</a></h3>
+<p>Most real incidents are one of these four, and they are distinguishable in one screen:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Signature</th>
+<th style="text-align: center;">TTFT</th>
+<th style="text-align: center;">ITL</th>
+<th style="text-align: center;">Throughput</th>
+<th style="text-align: center;"><code>waiting</code></th>
+<th style="text-align: center;"><code>preemptions</code></th>
+<th style="text-align: center;">Cache usage</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Demand-limited</strong></td>
+<td style="text-align: center;">low</td>
+<td style="text-align: center;">low</td>
+<td style="text-align: center;">low</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">low</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Saturated (healthy)</strong></td>
+<td style="text-align: center;">rising</td>
+<td style="text-align: center;">stable</td>
+<td style="text-align: center;"><strong>flat at max</strong></td>
+<td style="text-align: center;">&gt; 0</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">high</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>KV thrashing</strong></td>
+<td style="text-align: center;"><strong>cliff</strong></td>
+<td style="text-align: center;">spiky</td>
+<td style="text-align: center;"><strong>falling</strong></td>
+<td style="text-align: center;">&gt; 0</td>
+<td style="text-align: center;"><strong>rising</strong></td>
+<td style="text-align: center;">~100%</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>HOL blocking</strong></td>
+<td style="text-align: center;">ok</td>
+<td style="text-align: center;"><strong>p99 ≫ p50</strong></td>
+<td style="text-align: center;">ok</td>
+<td style="text-align: center;">~0</td>
+<td style="text-align: center;">0</td>
+<td style="text-align: center;">moderate</td>
+</tr>
+</tbody>
+</table>
+<p>Reading a monitoring screenshot and naming which of the four it is — out loud, with the reason — is
+close to a complete demonstration of the causal model. The distinguishing counters are
+<code>num_preemptions_total</code> (separates thrashing from healthy saturation) and the ITL p99/p50 ratio
+(separates head-of-line blocking from everything else).</p>
+<div class="admonition quote">
+<p class="admonition-title">Say this out loud</p>
+<p>I would start by splitting the latency into queue, prefill and decode time, because under load
+TTFT is usually a queueing metric rather than a compute one. If queue time dominates, I check
+<code>num_requests_waiting</code> and <code>num_preemptions_total</code> — nonzero preemptions mean I am past the KV
+ceiling and thrashing, which is a capacity fix, not a kernel fix. If prefill dominates, I look at
+prompt length against the point where attention goes quadratic, and at the prefix cache hit rate.
+For ITL I compute the floor from bytes-per-step over bandwidth and compare: within ~1.5× of the
+floor means I am memory-bound and the only levers are fewer bytes, more bandwidth, or a smaller
+batch; much worse than the floor means something other than memory is eating the step, and I
+check p99-vs-p50 for head-of-line blocking, then CUDA graphs, collectives and sampling.</p>
+</div>
+<hr />
+<h2 id="common-follow-up-questions">Common Follow-Up Questions<a class="headerlink" href="#common-follow-up-questions" title="Permanent link">&para;</a></h2>
+<p><strong>1. "TTFT is too high." Give three candidate causes and the measurement that distinguishes them.</strong>
+(a) <em>Queueing under saturation</em> — <code>num_requests_waiting</code> persistently positive while throughput is
+flat. (b) <em>KV thrashing</em> — <code>num_preemptions_total</code> rising and cache usage near 100%; TTFT shows a
+cliff rather than a ramp. (c) <em>Prefill cost itself</em> — <code>request_prefill_time_seconds</code> dominates
+<code>request_queue_time_seconds</code>, with a long-prompt histogram. The single split that separates them is
+queue time versus prefill time; the counter that separates (a) from (b) is preemptions.</p>
+<p><strong>2. ITL is 25 ms and you predicted a 10 ms floor. Walk through it.</strong>
+The 2.5× gap says memory is not what is consuming the step. Check p99 versus p50 first: if p99 is
+much larger, a long prefill is landing in decode steps and chunked prefill is the fix. If the
+distribution is tight, check CUDA graphs (eager mode alone can double small-batch ITL), then NVLink
+counters for collective overhead from too-high or host-spanning TP, then sampling — guided decoding
+and logprobs both add per-step host work. If MBU turns out to be 70% after all, my floor was wrong:
+most likely I used the configured context rather than the <em>actual</em> average context, which is the
+usual arithmetic error.</p>
+<p><strong>3. Throughput plateaued. How do you tell capacity-bound from demand-limited from bandwidth-bound?</strong>
+Three counters in order. <code>num_requests_waiting</code> ≈ 0 → demand-limited; the client is the bottleneck
+and nothing on the server will help. Waiting &gt; 0 with cache usage ~100% and rising preemptions →
+capacity-bound; fix with FP8 KV, shorter context, or more memory. Waiting &gt; 0, cache usage moderate,
+DRAM_ACTIVE at 70–80% → bandwidth-bound, which is the <em>expected</em> steady state for decode, and the
+only remaining moves are quantization or more GPUs.</p>
+<p><strong>4. Which single metric would you add to a serving stack that lacks one?</strong>
+The queue/prefill/decode latency split, per request. Everything else in this note branches off it,
+and without it you cannot tell a scheduling problem from a kernel problem — the two most common
+diagnoses, with completely disjoint fixes. If I could add a second, it would be
+<code>num_preemptions_total</code>, because it is the only unambiguous signal of the KV ceiling and it converts
+"throughput plateaued" into "throughput plateaued <em>because of capacity</em>."</p>
+<p><strong>5. Cost per token is 3× a competitor's on identical hardware. Where do you look?</strong>
+Utilization first — a fleet at 25% busy pays 4× per token regardless of how well tuned the server
+is, and this is the most common answer by a wide margin. Then parallelism: TP=8 where TP=4 fits
+nearly doubles cost per token for a modest ITL gain. Then quantization: FP8 on Hopper is 1.5–2× and
+often simply not enabled. Then traffic shape: if prompts share prefixes and caching is off, you are
+paying for prefill you could skip. Kernel-level work comes last, because it is the smallest term.</p>
+<p><strong>6. A deployment has excellent p50 latency and terrible p99. What is your first hypothesis?</strong>
+Head-of-line blocking from unchunked long prefills. A single 8K prefill inflates that step by
+~267 ms against a 10 ms baseline, which is invisible in the mean and dominant in the tail. Confirm by
+correlating ITL spikes with prompt-length outliers, then enable or tighten chunked prefill. The
+second hypothesis is preemption-and-recompute, which produces TTFT tail rather than ITL tail — so
+check <em>which</em> percentile is bad before choosing between them.</p>
+<p><strong>7. You suspect the load generator, not the server. How do you prove it?</strong>
+Show that the server was never saturated: <code>num_requests_waiting</code> at zero and <code>num_requests_running</code>
+well below both <code>max_num_seqs</code> and the KV-derived <span class="arithmatex">\(B_{\max}\)</span>, while GPU DRAM_ACTIVE sits low between
+steps. Then demonstrate it constructively — raise client concurrency and show throughput rising
+roughly linearly, which it cannot do if the server were the constraint. That pair of observations
+is what turns "I think it's the client" into a finding.</p>
+<p><strong>8. How do you choose between fixing TTFT and fixing ITL when they trade off?</strong>
+By the traffic's output-length distribution, because it decides which one owns the wall clock. With
+a 1K prompt and a 500-token answer, decode owns ~99% of end-to-end latency, so ITL wins and chunked
+prefill is right. With a 30K prompt and a 100-token answer, prefill owns roughly half, so TTFT wins
+and larger chunks are right. When both matter and the traffic is genuinely bimodal, the answer stops
+being a knob and becomes routing: separate pools per traffic class, which is the entry point to
+<a href="../10_disaggregated_serving/">Note 10</a>.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

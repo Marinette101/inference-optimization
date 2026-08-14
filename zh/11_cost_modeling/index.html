@@ -1,0 +1,1664 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU">
+      
+      
+        <meta name="author" content="linghuanym">
+      
+      
+        <link rel="canonical" href="https://marinette101.github.io/inference-optimization/zh/11_cost_modeling/">
+      
+      
+        <link rel="prev" href="../10_disaggregated_serving/">
+      
+      
+        <link rel="next" href="../12_hands_on_lab/">
+      
+      
+        
+          <link rel="alternate" href="../../11_cost_modeling/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>笔记 11 - 成本建模 - LLM Inference Performance & Cost Optimization</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/custom.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#11" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../" title="LLM Inference Performance &amp; Cost Optimization" class="md-header__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            LLM Inference Performance & Cost Optimization
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              笔记 11 - 成本建模
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../11_cost_modeling/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/vllm-project/vllm" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="LLM Inference Performance &amp; Cost Optimization" class="md-nav__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    LLM Inference Performance & Cost Optimization
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/vllm-project/vllm" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    问题陈述与课程大纲
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_prefill_vs_decode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 1 - Prefill 与 Decode：两台不同的机器
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_batching/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 2 - 批处理：吞吐/延迟曲面
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_kv_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 3 - KV Cache：真正的容量约束
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../04_diagnostic_playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 4 - 诊断手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../05_quantization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 5 - 量化：每一种到底买到了什么
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../06_attention_kernels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 6 - 注意力内核：FlashAttention 与在线 Softmax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../07_parallelism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 7 - 面向服务的并行策略
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../08_speculative_decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 8 - 投机解码
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../09_confidential_computing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 9 - 机密计算的开销落在哪里
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../10_disaggregated_serving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 10 - Prefill/Decode 分离式服务
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 11 - 成本建模
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 11 - 成本建模
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第一部分：公式
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二部分：完整算例
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第二部分：完整算例">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-h100-llama-3-8b2k" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 单卡 H100 上的 Llama 3 8B，2K 上下文
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-8h100tp8-llama-3-70b8k-batch-128" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 8×H100（TP=8）上的 Llama 3 70B，8K 上下文，batch 128
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-token-token" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 输入 token 比输出 token 便宜得多
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#24" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4 长上下文的成本是线性的
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第三部分：利用率占主导
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第三部分：利用率占主导">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-u" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 为什么 \(U\) 通常很低
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 按量级排序的杠杆
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 没人提的那个相互作用
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第四部分：怎么选加速卡
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第五部分：「降低服务成本」的行动手册
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第五部分：「降低服务成本」的行动手册">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        该报的指标
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常见追问
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../12_hands_on_lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 12 - 动手实验手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_numbers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 A - 必须背下来的数字
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_interview_checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 B - 面试就绪自查清单
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_reading_list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 C - 一手资料阅读清单
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第一部分：公式
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二部分：完整算例
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第二部分：完整算例">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-h100-llama-3-8b2k" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 单卡 H100 上的 Llama 3 8B，2K 上下文
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-8h100tp8-llama-3-70b8k-batch-128" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 8×H100（TP=8）上的 Llama 3 70B，8K 上下文，batch 128
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-token-token" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 输入 token 比输出 token 便宜得多
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#24" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4 长上下文的成本是线性的
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第三部分：利用率占主导
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第三部分：利用率占主导">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-u" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 为什么 \(U\) 通常很低
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 按量级排序的杠杆
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 没人提的那个相互作用
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第四部分：怎么选加速卡
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第五部分：「降低服务成本」的行动手册
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第五部分：「降低服务成本」的行动手册">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        该报的指标
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常见追问
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="11">笔记 11：成本建模<a class="headerlink" href="#11" title="Permanent link">&para;</a></h1>
+<p>本套笔记里每一项优化，最终都要向同一个数字交代。本篇从零搭出这个数字，展示哪些项真正能撼动它，而最重要的一部分是：<strong>最大的那一项，通常不是工程师在优化的那一项。</strong></p>
+<div class="admonition warning">
+<p class="admonition-title">溯源：价格是这里最不持久的数字</p>
+<p>GPU 租用价在超大规模云按需、neocloud 与承诺用量合约之间相差 <strong>3–5 倍</strong>，而且逐季度变动。下文一律使用 <strong>H100 每卡时 $3.00</strong> 作为工作数值，取的是 neocloud/承诺用量的中位区间。<strong>请替换成你自己的价格；能迁移的是论证的结构。</strong> 吞吐数字来自笔记 1–3 的模型，按 70% 显存带宽利用率计。</p>
+</div>
+<hr />
+<h2 id="_1">第一部分：公式<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<div class="arithmatex">\[
+\boxed{\;\text{每 } 10^6 \text{ 输出 token 成本} = \frac{p \times N_{\text{GPU}} \times 10^6}{3600 \times \text{tok/s} \times U}\;}
+\]</div>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">符号</th>
+<th style="text-align: left;">含义</th>
+<th style="text-align: left;">典型区间</th>
+<th style="text-align: left;">谁控制它</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><span class="arithmatex">\(p\)</span></td>
+<td style="text-align: left;">每 GPU 时的美元</td>
+<td style="text-align: left;">1.5 – 12</td>
+<td style="text-align: left;">采购</td>
+</tr>
+<tr>
+<td style="text-align: left;"><span class="arithmatex">\(N_{\text{GPU}}\)</span></td>
+<td style="text-align: left;">每副本的 GPU 数（= TP × PP）</td>
+<td style="text-align: left;">1 – 16</td>
+<td style="text-align: left;">服务配置（<a href="../07_parallelism/">笔记 7</a>）</td>
+</tr>
+<tr>
+<td style="text-align: left;">tok/s</td>
+<td style="text-align: left;">每副本满载时的输出 token/s</td>
+<td style="text-align: left;">1,000 – 10,000</td>
+<td style="text-align: left;">笔记 1–8 的全部内容</td>
+</tr>
+<tr>
+<td style="text-align: left;"><span class="arithmatex">\(U\)</span></td>
+<td style="text-align: left;">真正在服务的墙钟时间占比</td>
+<td style="text-align: left;"><strong>0.2 – 0.9</strong></td>
+<td style="text-align: left;">机队架构</td>
+</tr>
+</tbody>
+</table>
+<p><strong>四项，而 <span class="arithmatex">\(U\)</span> 的浮动区间比其余任何一项都宽。</strong> 一台调到完美但利用率 25% 的服务器，单 token 成本比一台平庸但利用率 90% 的更高。带着这个念头读第三部分。</p>
+<hr />
+<h2 id="_2">第二部分：完整算例<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<h3 id="21-h100-llama-3-8b2k">2.1 单卡 H100 上的 Llama 3 8B，2K 上下文<a class="headerlink" href="#21-h100-llama-3-8b2k" title="Permanent link">&para;</a></h3>
+<p>来自<a href="../02_batching/">笔记 2 §2.1</a>，在 KV 容量天花板处（<span class="arithmatex">\(B \approx 202\)</span>），单步耗时是 <span class="arithmatex">\((16.1 + 54.4)/2.345 = 30.1\)</span> ms，因此吞吐是 <span class="arithmatex">\(202/30.1\ \text{ms} = 6{,}720\)</span> tok/s。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">利用率 <span class="arithmatex">\(U\)</span></th>
+<th style="text-align: right;">每 100 万输出 token 成本</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1.00（理论值）</td>
+<td style="text-align: right;"><strong>$0.124</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">0.70（运营良好的机队）</td>
+<td style="text-align: right;">$0.177</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.40（典型）</td>
+<td style="text-align: right;"><strong>$0.310</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">0.25（按峰值预留、有明显日夜波动）</td>
+<td style="text-align: right;">$0.496</td>
+</tr>
+</tbody>
+</table>
+<h3 id="22-8h100tp8-llama-3-70b8k-batch-128">2.2 8×H100（TP=8）上的 Llama 3 70B，8K 上下文，batch 128<a class="headerlink" href="#22-8h100tp8-llama-3-70b8k-batch-128" title="Permanent link">&para;</a></h3>
+<p>每卡每步：17.65 GB 权重 + 42.9 GB KV = 60.6 GB，÷ 2.345 TB/s = 25.8 ms → <strong>4,950 tok/s</strong>。8 张卡按 $3/hr 即 $24/hr：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">配置</th>
+<th style="text-align: right;">tok/s</th>
+<th style="text-align: right;">每 100 万输出 token（<span class="arithmatex">\(U = 1\)</span>）</th>
+<th style="text-align: right;"><span class="arithmatex">\(U = 0.4\)</span> 时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">bf16 权重、bf16 KV</td>
+<td style="text-align: right;">4,950</td>
+<td style="text-align: right;"><strong>$1.347</strong></td>
+<td style="text-align: right;">$3.37</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>FP8 权重、FP8 KV</strong></td>
+<td style="text-align: right;"><strong>9,900</strong></td>
+<td style="text-align: right;"><strong>$0.673</strong></td>
+<td style="text-align: right;">$1.68</td>
+</tr>
+<tr>
+<td style="text-align: left;">FP8 + batch 提到 1.5×（腾出的容量）</td>
+<td style="text-align: right;">约 12,000</td>
+<td style="text-align: right;">$0.556</td>
+<td style="text-align: right;">$1.39</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition tip">
+<p class="admonition-title">一次能验证整个模型的合理性检查</p>
+<p>70B 级开源模型的公开 API 定价大约在<strong>每 100 万输出 token $0.60–0.90</strong>。bf16 配置预测的是满利用率下 $1.35——与市场价对不上。FP8 配置预测 $0.67，正好落在公开区间内。<strong>市场价格暗示了 FP8 和高利用率</strong>，而能从第一性原理推出这一点、而不是去查表，正是这整套笔记存在的意义。</p>
+</div>
+<h3 id="23-token-token">2.3 输入 token 比输出 token 便宜得多<a class="headerlink" href="#23-token-token" title="Permanent link">&para;</a></h3>
+<p>Prefill 是 compute-bound 的，每次权重读取处理数千个 token；decode 是 memory-bound 的，每条序列只处理一个。成本上的不对称是直接的：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: right;">Prefill（输入）</th>
+<th style="text-align: right;">Decode（输出）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">8×H100 上的 70B、50% MFU</td>
+<td style="text-align: right;">28,000 输入 tok/s</td>
+<td style="text-align: right;">4,950 输出 tok/s</td>
+</tr>
+<tr>
+<td style="text-align: left;"><span class="arithmatex">\(U = 1\)</span> 时每 100 万 token 成本</td>
+<td style="text-align: right;"><strong>$0.238</strong></td>
+<td style="text-align: right;"><strong>$1.347</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">比值</td>
+<td style="text-align: right;">1×</td>
+<td style="text-align: right;"><strong>5.6×</strong></td>
+</tr>
+</tbody>
+</table>
+<p>公开 API 通常对输出收 2–4 倍于输入的价，所以这个模型略微高估了差距——差别在于供应商把 prefill 批得极好，而且定价还反映市场地位。但<strong>方向和数量级是对的，而且是可推导的</strong>：输出 token 贵，是因为 decode 在浪费芯片——恰如<a href="../01_prefill_vs_decode/">笔记 1</a> 所说。</p>
+<p>对产品决策而言的推论是：<strong>长 prompt 便宜，长回答不便宜。</strong> 往 prompt 里塞 30K token 上下文的 RAG，比看上去便宜得多；而生成 3,000 个推理 token 的思维链，比看上去贵得多。</p>
+<h3 id="24">2.4 长上下文的成本是线性的<a class="headerlink" href="#24" title="Permanent link">&para;</a></h3>
+<p>在 KV 天花板处，<span class="arithmatex">\(B \propto 1/S\)</span> 而单步耗时不变（无论如何 KV 预算都被吃满），所以吞吐 <span class="arithmatex">\(\propto 1/S\)</span>，因而<strong>单输出 token 成本随上下文长度线性增长</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">上下文</th>
+<th style="text-align: right;"><span class="arithmatex">\(B_{\max}\)</span>（8B，单卡 H100）</th>
+<th style="text-align: right;">tok/s</th>
+<th style="text-align: right;">每 100 万输出 token（<span class="arithmatex">\(U = 1\)</span>）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">2,048</td>
+<td style="text-align: right;">202</td>
+<td style="text-align: right;">6,720</td>
+<td style="text-align: right;"><strong>$0.124</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">8,192</td>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">1,663</td>
+<td style="text-align: right;">$0.501</td>
+</tr>
+<tr>
+<td style="text-align: right;">32,768</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">399</td>
+<td style="text-align: right;">$2.09</td>
+</tr>
+<tr>
+<td style="text-align: right;">131,072</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;"><strong>$8.33</strong></td>
+</tr>
+</tbody>
+</table>
+<p>上下文长 64 倍，单输出 token 成本就贵 64 倍。这就是长上下文分级定价背后的算术，而且值得能当场算出来，因为它把「我们该不该支持 128K 上下文？」从一个能力问题重构成一个<strong>单位经济学</strong>问题。</p>
+<hr />
+<h2 id="_3">第三部分：利用率占主导<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<h3 id="31-u">3.1 为什么 <span class="arithmatex">\(U\)</span> 通常很低<a class="headerlink" href="#31-u" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">成因</th>
+<th style="text-align: left;">对 <span class="arithmatex">\(U\)</span> 的典型影响</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">日夜波动（峰谷 3–5 倍）却按峰值预留</td>
+<td style="text-align: left;">0.3 – 0.5</td>
+</tr>
+<tr>
+<td style="text-align: left;">为故障切换和流量尖峰预留的余量</td>
+<td style="text-align: left;">×0.8</td>
+</tr>
+<tr>
+<td style="text-align: left;">冷启动延迟导致无法做紧凑的自动伸缩</td>
+<td style="text-align: left;">×0.8 – 0.9</td>
+</tr>
+<tr>
+<td style="text-align: left;">碎片化：模型很多，每个都吃不饱</td>
+<td style="text-align: left;">0.1 – 0.4</td>
+</tr>
+<tr>
+<td style="text-align: left;">为某客户预留但对方没在用</td>
+<td style="text-align: left;">可以任意糟糕</td>
+</tr>
+</tbody>
+</table>
+<p><span class="arithmatex">\(U = 0.3\)</span> 的机队很常见，而它是一个 <strong>3.3 倍的成本乘数</strong>——比 FP8 大、比投机解码大、比本套笔记里任何 kernel 级改进都大，而且通常<strong>根本不需要动引擎</strong>就能拿到。</p>
+<h3 id="32">3.2 按量级排序的杠杆<a class="headerlink" href="#32" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">排名</th>
+<th style="text-align: left;">杠杆</th>
+<th style="text-align: right;">量级</th>
+<th style="text-align: left;">代价 / 风险</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: left;"><strong>选对模型尺寸</strong>——这个任务真的需要 70B 吗？</td>
+<td style="text-align: right;"><strong>2–10×</strong></td>
+<td style="text-align: left;">质量；评测工作量</td>
+</tr>
+<tr>
+<td style="text-align: right;">2</td>
+<td style="text-align: left;"><strong>提高机队利用率</strong>——合并、自动伸缩、多模型复用、用离线任务填谷</td>
+<td style="text-align: right;"><strong>1.5–4×</strong></td>
+<td style="text-align: left;">调度复杂度、冷启动</td>
+</tr>
+<tr>
+<td style="text-align: right;">3</td>
+<td style="text-align: left;"><strong>FP8 W8A8 + FP8 KV</strong></td>
+<td style="text-align: right;">1.5–2×</td>
+<td style="text-align: left;">少量精度损失；需要评测</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td style="text-align: left;"><strong>把 TP 压到「装得下 + 满足 SLO」的最小值</strong></td>
+<td style="text-align: right;">1.5–2×</td>
+<td style="text-align: left;">ITL 上升；需重新验证 SLO</td>
+</tr>
+<tr>
+<td style="text-align: right;">5</td>
+<td style="text-align: left;"><strong>Prefix caching</strong>（有共享前缀的流量）</td>
+<td style="text-align: right;">prefill 上最高 <span class="arithmatex">\(1/(1 - f_{\text{shared}})\)</span></td>
+<td style="text-align: left;">租户隔离</td>
+</tr>
+<tr>
+<td style="text-align: right;">6</td>
+<td style="text-align: left;">缩短服务上下文长度 / 限制 <code>max_model_len</code></td>
+<td style="text-align: right;">随 <span class="arithmatex">\(S\)</span> 线性</td>
+<td style="text-align: left;">能力</td>
+</tr>
+<tr>
+<td style="text-align: right;">7</td>
+<td style="text-align: left;">承诺用量或 spot 容量</td>
+<td style="text-align: right;">在 <span class="arithmatex">\(p\)</span> 上 1.3–3×</td>
+<td style="text-align: left;">承诺风险；抢占处理</td>
+</tr>
+<tr>
+<td style="text-align: right;">8</td>
+<td style="text-align: left;">规模化后的分离部署</td>
+<td style="text-align: right;">1.2–1.5×</td>
+<td style="text-align: left;">两套机队、路由、版本耦合</td>
+</tr>
+<tr>
+<td style="text-align: right;">9</td>
+<td style="text-align: left;">投机解码</td>
+<td style="text-align: right;">小 batch 1.0–2×，大 batch 约 1</td>
+<td style="text-align: left;">分区间（<a href="../08_speculative_decoding/">笔记 8</a>）</td>
+</tr>
+<tr>
+<td style="text-align: right;">10</td>
+<td style="text-align: left;">Kernel 与调度器调优</td>
+<td style="text-align: right;">1.05–1.3×</td>
+<td style="text-align: left;">工程时间</td>
+</tr>
+</tbody>
+</table>
+<p><strong>排序本身就是交付物。</strong> 接到「把服务成本降 40%」时，正确的第一步是模型选型和机队利用率，而那些感觉才像正经工作的引擎调优排在最后。<strong>按这个顺序把它说出来</strong>，比任何单项技术都是更强的回答。</p>
+<h3 id="33">3.3 没人提的那个相互作用<a class="headerlink" href="#33" title="Permanent link">&para;</a></h3>
+<p>机密计算、冷启动和利用率构成一个闭环，值得走一遍，因为它不显然，而且来自我自己的领域：</p>
+<pre class="mermaid"><code>flowchart LR
+    CC["机密计算&lt;br&gt;拖慢权重加载&lt;br&gt;（那唯一一次大的加密传输）"] --&gt; CS["冷启动&lt;br&gt;从约 30 秒升到数分钟"]
+    CS --&gt; AS["自动伸缩&lt;br&gt;变得不够灵敏"]
+    AS --&gt; PROV["改为按峰值预留&lt;br&gt;而不是跟踪需求"]
+    PROV --&gt; U["&lt;b&gt;U 从约 0.6 掉到约 0.35&lt;/b&gt;"]
+    U --&gt; COST["&lt;b&gt;单 token 成本上升约 1.7×&lt;/b&gt;"]
+    COST -.-&gt;|"CC 真正的账单在这里，&lt;br&gt;不在密码学上"| CC</code></pre>
+<p>机密计算的稳态性能代价是测不出来的（<a href="../09_confidential_computing/">笔记 9</a>），但它对<strong>成本</strong>的影响可能相当可观，而且完全是经由<strong>弹性</strong>传导的。这次重构——<strong>开销出现在利用率项上，而不是吞吐项上</strong>——正是那种很难装出来、却很容易演示出来的二阶推理。</p>
+<hr />
+<h2 id="_4">第四部分：怎么选加速卡<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<p>正确的指标取决于哪个阶段占主导，而对聊天形态的负载来说，几乎从来不是 $/FLOP：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">GPU</th>
+<th style="text-align: right;">$/hr*</th>
+<th style="text-align: right;">bf16 TFLOP/s</th>
+<th style="text-align: right;">TB/s</th>
+<th style="text-align: right;">GB</th>
+<th style="text-align: right;">$/PFLOP·hr</th>
+<th style="text-align: right;"><strong>$ 每 TB/s·hr</strong></th>
+<th style="text-align: right;">$/GB·hr</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">A100 80GB</td>
+<td style="text-align: right;">2.00</td>
+<td style="text-align: right;">312</td>
+<td style="text-align: right;">2.04</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">6.41</td>
+<td style="text-align: right;">0.98</td>
+<td style="text-align: right;"><strong>0.025</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">L40S</td>
+<td style="text-align: right;">1.20</td>
+<td style="text-align: right;">362</td>
+<td style="text-align: right;">0.864</td>
+<td style="text-align: right;">48</td>
+<td style="text-align: right;">3.31</td>
+<td style="text-align: right;"><strong>1.39</strong> ✗</td>
+<td style="text-align: right;">0.025</td>
+</tr>
+<tr>
+<td style="text-align: left;">H100 80GB</td>
+<td style="text-align: right;">3.00</td>
+<td style="text-align: right;">989</td>
+<td style="text-align: right;">3.35</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;"><strong>3.03</strong></td>
+<td style="text-align: right;">0.90</td>
+<td style="text-align: right;">0.038</td>
+</tr>
+<tr>
+<td style="text-align: left;">H200 141GB</td>
+<td style="text-align: right;">4.00</td>
+<td style="text-align: right;">989</td>
+<td style="text-align: right;">4.8</td>
+<td style="text-align: right;">141</td>
+<td style="text-align: right;">4.04</td>
+<td style="text-align: right;"><strong>0.83</strong> ✓</td>
+<td style="text-align: right;">0.028</td>
+</tr>
+</tbody>
+</table>
+<p>* 示意性的中位价；请替换成你自己的。</p>
+<ul>
+<li><strong>以 decode 为主的机队</strong> → 最小化 <strong>$ 每 TB/s</strong>（单步耗时）和 <strong>$/GB</strong>（并发）。H200 在两项上都赢过 H100，尽管更贵——因为在 FLOPs 相同的前提下它多 43% 带宽、多 76% 显存。</li>
+<li><strong>以 prefill 为主的机队</strong> → 最小化 <strong>$/PFLOP</strong>。H100 赢；H200 多出来的带宽被浪费了。</li>
+<li><strong>L40S 是那个陷阱。</strong> 它看着便宜、FLOPs 也说得过去，但 0.864 TB/s 让它成为表里 $ 每 TB/s 最差的——比 H200 差 55%。对 decode 而言它在任何价位都是坏买卖——而这恰恰是按 $/FLOP 比较会犯的错。</li>
+</ul>
+<p><strong>「对 decode 而言，硬件指标是每单位带宽多少钱，不是每 FLOP 多少钱」是本篇最可迁移的一句话</strong>，而它直接从<a href="../01_prefill_vs_decode/">笔记 1</a> 掉出来。</p>
+<hr />
+<h2 id="_5">第五部分：「降低服务成本」的行动手册<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<pre class="mermaid"><code>flowchart TD
+    A["任务：降低单 token 成本"] --&gt; B["&lt;b&gt;1. 先测 U 和流量形态。&lt;/b&gt;&lt;br&gt;输入:输出比 · 上下文分布 · 日夜曲线"]
+    B --&gt; C{"U &amp;lt; 0.6？"}
+    C --&gt;|是| C1["&lt;b&gt;先修利用率。&lt;/b&gt;&lt;br&gt;合并模型 · 自动伸缩 ·&lt;br&gt;用离线任务填谷&lt;br&gt;&lt;i&gt;1.5–4×&lt;/i&gt;"]
+    C --&gt;|否| D{"更小的模型&lt;br&gt;能过质量线吗？"}
+    D --&gt;|能| D1["&lt;b&gt;换尺寸。&lt;/b&gt; &lt;i&gt;2–10×&lt;/i&gt;&lt;br&gt;最大的单项杠杆"]
+    D --&gt;|不能| E{"开了 FP8 吗？"}
+    E --&gt;|没开| E1["&lt;b&gt;FP8 W8A8 + FP8 KV。&lt;/b&gt; &lt;i&gt;1.5–2×&lt;/i&gt;"]
+    E --&gt;|开了| F{"TP 是「装得下 +&lt;br&gt;满足 SLO」的最小值吗？"}
+    F --&gt;|不是| F1["&lt;b&gt;降低 TP。&lt;/b&gt; &lt;i&gt;1.5–2×&lt;/i&gt;"]
+    F --&gt;|是| G{"流量里有&lt;br&gt;共享前缀吗？"}
+    G --&gt;|有| G1["&lt;b&gt;Prefix caching + 前缀感知路由&lt;/b&gt;"]
+    G --&gt;|没有| H["现在再去调引擎。&lt;br&gt;&lt;i&gt;1.05–1.3×——最小的一项&lt;/i&gt;"]</code></pre>
+<h3 id="_6">该报的指标<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
+<p>单看「单 token 成本」隐藏了太多东西。要报：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">指标</th>
+<th style="text-align: left;">为什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>分开报每 100 万输入 / 输出 token 成本</strong></td>
+<td style="text-align: left;">两者差约 5 倍，且由不同阶段驱动</td>
+</tr>
+<tr>
+<td style="text-align: left;">在流量真实长度分布下的<strong>单请求成本</strong></td>
+<td style="text-align: left;">这才是业务实际支付的数字</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>满足 SLO 的单请求成本（goodput）</strong></td>
+<td style="text-align: left;">靠突破延迟买来的吞吐不是免费的</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>机队利用率 <span class="arithmatex">\(U\)</span></strong></td>
+<td style="text-align: left;">主导项；不可见就不会被管理</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>每副本时成本 vs 单 token 成本</strong></td>
+<td style="text-align: left;">把采购的收益与工程的收益分开</td>
+</tr>
+</tbody>
+</table>
+<p>Goodput 那一行值得强调：<strong>你永远可以通过把 batch 开大到突破 SLO，来让单 token 成本好看。</strong> 改报「满足 SLO 的单请求成本」能让这笔交易变诚实，而它也是让整套优化练习始终指向真实目标的那个指标。</p>
+<div class="admonition quote">
+<p class="admonition-title">把这段说出来</p>
+<p>每百万 token 成本 = 每卡时价格 × 每副本卡数 ÷（每秒 token 数 × 利用率）——而利用率在这四项里浮动区间最宽，所以一台调好但只有 25% 忙的服务器，单 token 成本比一台平庸但 90% 忙的更高。对 8×H100 上的 70B、$3/卡时：bf16 在满利用率下约 $1.35/百万输出 token，而 FP8 权重加 FP8 KV 大致砍半到 $0.67——这恰好是 70B 级模型公开 API 定价所在的位置，所以<strong>市场价暗示了 FP8 和高利用率</strong>。输出 token 约为输入 token 的五倍成本，因为 prefill 是 compute-bound 的、把一次权重读取摊到数千 token 上，而 decode 不能；成本随上下文长度线性增长，因为并发按上下文的倒数缩放。所以接到降本任务时，杠杆顺序是模型选型、机队利用率、FP8、把张量并行压到最小——kernel 调优是最小的一项，不是第一步。</p>
+</div>
+<hr />
+<h2 id="_7">常见追问<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
+<p><strong>1. 推导 8×H100 上 70B 的每百万 token 成本。</strong>
+八张卡按 $3/小时是 $24/小时。batch 128、8K 上下文时每卡每 decode step：17.65 GB 权重加 42.9 GB KV，共 60.6 GB，除以有效 2.345 TB/s 得 25.8 ms，所以 128/25.8 ms ≈ 4,950 输出 tok/s。满利用率下即 <span class="arithmatex">\((24 \times 10^6) / (3600 \times 4950) = 1.35\)</span>，即<strong>每百万输出 token $1.35</strong>。按现实的 40% 利用率是 $3.37。用 FP8 权重加 FP8 KV，字节大致减半，满利用率成本降到约 $0.67。</p>
+<p><strong>2. 服务成本上最大的单项杠杆是什么？</strong>
+模型选型，其次是利用率——而两者都不是引擎设置。在质量允许时用 8B 代替 70B 是 2–10×；把机队从 30% 利用率提到 80% 是 2.7×。两者都远远盖过 FP8（1.5–2×）和任何 kernel 级工作（1.05–1.3×）。成本工作最常见的失败，就是从这份清单的<strong>底部</strong>开始做，因为那部分技术上最有意思。</p>
+<p><strong>3. 为什么供应商对输出 token 收费高于输入 token？</strong>
+因为它们的生产成本确实更高，比例大致就是 roofline 预测的。一个输入 token 是在 prefill 里和数千个 token 共享一次权重读取被处理的，8×H100 上的 70B 约 28,000 tok/s。一个输出 token 需要它自己完整地过一遍权重，约 5,000 tok/s。模型给出约 5.6 倍；公开定价通常是 2–4 倍，差别在于极好的 prefill 批处理和市场定位。产品上的推论是：<strong>长 prompt 便宜，长生成不便宜。</strong></p>
+<p><strong>4. 我们开了 32K 上下文之后单 token 成本翻倍了。解释一下。</strong>
+并发数 = KV 预算 ÷（每 token KV × 上下文），所以它按 <span class="arithmatex">\(1/S\)</span> 缩放；而在天花板处单步耗时不变，因为无论如何 KV 预算都被吃满。因此吞吐按 <span class="arithmatex">\(1/S\)</span> 缩放、单 token 成本随上下文线性。2K → 32K 纸面上是 16 倍；只翻了一倍说明<strong>只有一部分流量真的用到了更长的上下文</strong>，这可以从 prompt 长度直方图查证。解法是 FP8 KV cache（把 2× 容量拿回来）、把长请求路由到独立池子、或者对长上下文分开定价。</p>
+<p><strong>5. 以 decode 为主的机队该选哪张卡？</strong>
+按「每 TB/s 多少钱」和「每 GB 多少钱」比，而不是按「每 FLOP 多少钱」，因为 decode 受带宽约束、被容量卡住。按示意价，H200 在两项上都赢 H100——FLOPs 相同而带宽多 43%、显存多 76%——尽管时价更高。L40S 是警示案例：便宜、FLOPs 也不差，但 0.864 TB/s 让它成为对比里每单位带宽最贵的，所以它在任何价位都不是好的 decode 卡。这个反转恰恰是 $/FLOP 比较会搞错的地方。</p>
+<p><strong>6. 机密计算怎么影响单 token 成本？</strong>
+不是通过吞吐项——那基本不受影响，因为计算发生在 HBM 内部，那里没有逐次访问加密。它影响的是<strong>利用率</strong>项：CC 拖慢权重加载——那唯一一次大的加密传输——于是冷启动变长，于是自动伸缩变得不灵敏，于是你被推向按峰值预留。利用率从 60% 掉到 35% 就是 1.7 倍的成本上升，远大于任何可测量的稳态开销。因此缓解手段是量化权重以缩小那次传输、把权重缓存在节点本地、以及保持容量常驻。</p>
+<p><strong>7. 把 batch 开到超过 ITL SLO 有值得的时候吗？</strong>
+只有在那个 SLO 本来就不是真的时候，而那是产品问题不是服务器问题。否则你是在用「制造达不到目标的请求」来买吞吐，而诚实的指标是 goodput——满足 SLO 的单请求成本——它并不会变好。只报单 token 成本会让这笔交易隐形，这就是为什么 goodput 属于必报指标集。这一招的正当版本是<strong>流量分级</strong>：给批量摘要之类延迟不敏感的工作单开一个更大 batch 的池子，并据此定价。</p>
+<p><strong>8. 要求你一个季度内降本 40%，计划是什么？</strong>
+第一周：测利用率、输入:输出 token 比、上下文分布——没有这三样，任何优先级排序都无从谈起。如果利用率低于 60%，做合并并用离线任务填谷；单这一项就可能达到 40%。同时在评测门禁后面开启 FP8 W8A8 和 FP8 KV，这是 Hopper 上 1.5–2× 的低风险收益。然后检查 FP8 把权重显存减半之后 TP 能不能降——常常 TP=8 能变成 TP=4，那接近 2×。只有在这些之后我才会去看投机解码或 kernel 调优，而且我会<strong>一开始就把这个顺序说出来</strong>，因为把工作排对顺序本身就是大部分价值所在。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

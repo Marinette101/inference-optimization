@@ -1,0 +1,2123 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU">
+      
+      
+        <meta name="author" content="linghuanym">
+      
+      
+        <link rel="canonical" href="https://marinette101.github.io/inference-optimization/zh/12_hands_on_lab/">
+      
+      
+        <link rel="prev" href="../11_cost_modeling/">
+      
+      
+        <link rel="next" href="../appendix_numbers/">
+      
+      
+        
+          <link rel="alternate" href="../../12_hands_on_lab/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>笔记 12 - 动手实验手册 - LLM Inference Performance & Cost Optimization</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/custom.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#12" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../" title="LLM Inference Performance &amp; Cost Optimization" class="md-header__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            LLM Inference Performance & Cost Optimization
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              笔记 12 - 动手实验手册
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../12_hands_on_lab/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/vllm-project/vllm" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="LLM Inference Performance &amp; Cost Optimization" class="md-nav__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    LLM Inference Performance & Cost Optimization
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/vllm-project/vllm" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    问题陈述与课程大纲
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_prefill_vs_decode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 1 - Prefill 与 Decode：两台不同的机器
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_batching/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 2 - 批处理：吞吐/延迟曲面
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_kv_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 3 - KV Cache：真正的容量约束
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../04_diagnostic_playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 4 - 诊断手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../05_quantization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 5 - 量化：每一种到底买到了什么
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../06_attention_kernels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 6 - 注意力内核：FlashAttention 与在线 Softmax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../07_parallelism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 7 - 面向服务的并行策略
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../08_speculative_decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 8 - 投机解码
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../09_confidential_computing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 9 - 机密计算的开销落在哪里
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../10_disaggregated_serving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 10 - Prefill/Decode 分离式服务
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../11_cost_modeling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 11 - 成本建模
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 12 - 动手实验手册
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 12 - 动手实验手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第零部分：准备
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第零部分：准备">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#01" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.1 选机器
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#02" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.2 安装并起服务
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#03" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.3 预测工作表
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#1batch-size" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第一部分：实验 1——Batch Size 扫描
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第一部分：实验 1——Batch Size 扫描">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        结果
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        要检查什么
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-kv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二部分：实验 2——找到 KV 天花板
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第二部分：实验 2——找到 KV 天花板">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        结果
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        要检查什么
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3chunked-prefill" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第三部分：实验 3——Chunked Prefill 与队头阻塞
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第三部分：实验 3——Chunked Prefill 与队头阻塞">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        结果
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        要检查什么
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4prefix-caching" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第四部分：实验 4——Prefix Caching
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第四部分：实验 4——Prefix Caching">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        结果
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        要检查什么
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第五部分：可选实验
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第五部分：可选实验">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#5-5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        实验 5——量化（笔记 5）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        实验 6——投机解码（笔记 8）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第六部分：作图与写入笔记
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第六部分：作图与写入笔记">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        当测量与预测不一致时
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常见追问
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_numbers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 A - 必须背下来的数字
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_interview_checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 B - 面试就绪自查清单
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_reading_list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 C - 一手资料阅读清单
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第零部分：准备
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第零部分：准备">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#01" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.1 选机器
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#02" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.2 安装并起服务
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#03" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        0.3 预测工作表
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#1batch-size" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第一部分：实验 1——Batch Size 扫描
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第一部分：实验 1——Batch Size 扫描">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        结果
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        要检查什么
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-kv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二部分：实验 2——找到 KV 天花板
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第二部分：实验 2——找到 KV 天花板">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        结果
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        要检查什么
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3chunked-prefill" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第三部分：实验 3——Chunked Prefill 与队头阻塞
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第三部分：实验 3——Chunked Prefill 与队头阻塞">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        结果
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        要检查什么
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4prefix-caching" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第四部分：实验 4——Prefix Caching
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第四部分：实验 4——Prefix Caching">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        结果
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_9" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        要检查什么
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_10" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第五部分：可选实验
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第五部分：可选实验">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#5-5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        实验 5——量化（笔记 5）
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#6-8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        实验 6——投机解码（笔记 8）
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第六部分：作图与写入笔记
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第六部分：作图与写入笔记">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        当测量与预测不一致时
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_13" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常见追问
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="12">笔记 12：动手实验手册<a class="headerlink" href="#12" title="Permanent link">&para;</a></h1>
+<p>读书建立词汇，测量建立直觉。本篇是一套可直接跑的流程，用一张租来的 GPU 复现笔记 1–3 断言的每一条曲线——而且更有用的是，<strong>在每次测量之前先给出一个预测</strong>，好让「不一致」成为信息而不是困惑。</p>
+<p><strong>目标不是产出一套 benchmark。</strong> 目标是用自己的眼睛看到这些形状，并找出这套笔记里那个简单模型<strong>在哪里是错的</strong>——因为在面试里，知道这一点比任何数字都值钱。</p>
+<p>下面的结果表都留了 <code>___</code> 占位符。边做边填。</p>
+<hr />
+<h2 id="_1">第零部分：准备<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<h3 id="01">0.1 选机器<a class="headerlink" href="#01" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">方案</th>
+<th style="text-align: left;">GPU</th>
+<th style="text-align: left;">模型</th>
+<th style="text-align: right;">大致成本</th>
+<th style="text-align: left;">理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>A（推荐）</strong></td>
+<td style="text-align: left;">1× L4 / A10G / RTX 4090，24 GB</td>
+<td style="text-align: left;">Llama 3.2 1B 或 Qwen2.5-1.5B</td>
+<td style="text-align: right;">$0.4–1.0/hr</td>
+<td style="text-align: left;">实验 1–4 的现象全都出得来；总花费不到 $10</td>
+</tr>
+<tr>
+<td style="text-align: left;">B</td>
+<td style="text-align: left;">1× A100-80 或 H100</td>
+<td style="text-align: left;">Llama 3.1 8B</td>
+<td style="text-align: right;">$2–4/hr</td>
+<td style="text-align: left;">数字与笔记 1–3 的算例完全对应</td>
+</tr>
+<tr>
+<td style="text-align: left;">C</td>
+<td style="text-align: left;">1× H100</td>
+<td style="text-align: left;">Llama 3.1 8B <strong>FP8</strong></td>
+<td style="text-align: right;">$3–4/hr</td>
+<td style="text-align: left;">让实验 5 变得有意义</td>
+</tr>
+</tbody>
+</table>
+<p>方案 A 就够了。曲线在任何尺度下形状都一样——这正是<a href="../">原则 1</a> 的意义。</p>
+<h3 id="02">0.2 安装并起服务<a class="headerlink" href="#02" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-m<span class="w"> </span>venv<span class="w"> </span>venv<span class="w"> </span><span class="o">&amp;&amp;</span><span class="w"> </span><span class="nb">source</span><span class="w"> </span>venv/bin/activate
+pip<span class="w"> </span>install<span class="w"> </span>vllm<span class="w">                      </span><span class="c1"># 固定一个版本并记录下来</span>
+pip<span class="w"> </span>list<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s1">&#39;^(vllm|torch) &#39;</span><span class="w"> </span>&gt;<span class="w"> </span>lab_versions.txt
+nvidia-smi<span class="w"> </span>--query-gpu<span class="o">=</span>name,memory.total,driver_version<span class="w"> </span>--format<span class="o">=</span>csv<span class="w"> </span>&gt;<span class="w"> </span>lab_hardware.txt
+
+<span class="nb">export</span><span class="w"> </span><span class="nv">MODEL</span><span class="o">=</span>meta-llama/Llama-3.2-1B-Instruct<span class="w">      </span><span class="c1"># 或你选的模型</span>
+
+vllm<span class="w"> </span>serve<span class="w"> </span><span class="nv">$MODEL</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--port<span class="w"> </span><span class="m">8000</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--gpu-memory-utilization<span class="w"> </span><span class="m">0</span>.90<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--max-model-len<span class="w"> </span><span class="m">8192</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--disable-log-requests
+</code></pre></div>
+<p><strong>记下引擎启动时报告的 KV 预算</strong>——它会打印类似 <code>GPU KV cache size: ... tokens</code> 的信息。<strong>那个数字是实验 2 的真值</strong>，而把它和你自己的算术对照，就是第一个检查点。</p>
+<h3 id="03">0.3 预测工作表<a class="headerlink" href="#03" title="Permanent link">&para;</a></h3>
+<p>在<strong>任何</strong>测量之前先跑这个。<strong>先预测</strong>就是整套方法本身。</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># predict.py —— 填入你的模型和 GPU，测量之前先跑。</span>
+<span class="n">P</span>          <span class="o">=</span> <span class="mf">1.24e9</span>      <span class="c1"># 参数量</span>
+<span class="n">LAYERS</span>     <span class="o">=</span> <span class="mi">16</span>
+<span class="n">KV_HEADS</span>   <span class="o">=</span> <span class="mi">8</span>
+<span class="n">HEAD_DIM</span>   <span class="o">=</span> <span class="mi">64</span>
+<span class="n">W_BYTES</span>    <span class="o">=</span> <span class="mi">2</span>           <span class="c1"># 2 = bf16，1 = fp8</span>
+<span class="n">KV_BYTES</span>   <span class="o">=</span> <span class="mi">2</span>           <span class="c1"># kv-cache-dtype 的元素大小</span>
+<span class="n">HBM_GB</span>     <span class="o">=</span> <span class="mf">24.0</span>
+<span class="n">BW_TBS</span>     <span class="o">=</span> <span class="mf">0.300</span>       <span class="c1"># TB/s</span>
+<span class="n">PEAK_TFLOPS</span><span class="o">=</span> <span class="mf">121.0</span>       <span class="c1"># 稠密 bf16</span>
+<span class="n">UTIL</span>       <span class="o">=</span> <span class="mf">0.90</span>        <span class="c1"># --gpu-memory-utilization</span>
+<span class="n">RESERVE_GB</span> <span class="o">=</span> <span class="mf">1.5</span>         <span class="c1"># 激活、CUDA graph、NCCL</span>
+<span class="n">MBU</span>        <span class="o">=</span> <span class="mf">0.70</span>        <span class="c1"># 现实中能达到的峰值带宽比例</span>
+
+<span class="n">kv_tok</span>  <span class="o">=</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">LAYERS</span> <span class="o">*</span> <span class="n">KV_HEADS</span> <span class="o">*</span> <span class="n">HEAD_DIM</span> <span class="o">*</span> <span class="n">KV_BYTES</span>
+<span class="n">weights</span> <span class="o">=</span> <span class="n">P</span> <span class="o">*</span> <span class="n">W_BYTES</span>
+<span class="n">budget</span>  <span class="o">=</span> <span class="n">UTIL</span> <span class="o">*</span> <span class="n">HBM_GB</span> <span class="o">*</span> <span class="mf">1e9</span> <span class="o">-</span> <span class="n">weights</span> <span class="o">-</span> <span class="n">RESERVE_GB</span> <span class="o">*</span> <span class="mf">1e9</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;每 token KV      : </span><span class="si">{</span><span class="n">kv_tok</span><span class="o">/</span><span class="mi">1024</span><span class="si">:</span><span class="s2">.1f</span><span class="si">}</span><span class="s2"> KiB&quot;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;权重              : </span><span class="si">{</span><span class="n">weights</span><span class="o">/</span><span class="mf">1e9</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> GB&quot;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;KV 预算           : </span><span class="si">{</span><span class="n">budget</span><span class="o">/</span><span class="mf">1e9</span><span class="si">:</span><span class="s2">.2f</span><span class="si">}</span><span class="s2"> GB&quot;</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;Ridge point       : </span><span class="si">{</span><span class="n">PEAK_TFLOPS</span><span class="o">*</span><span class="mf">1e12</span><span class="o">/</span><span class="p">(</span><span class="n">BW_TBS</span><span class="o">*</span><span class="mf">1e12</span><span class="p">)</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2"> FLOP/byte&quot;</span><span class="p">)</span>
+
+<span class="k">for</span> <span class="n">S</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">512</span><span class="p">,</span> <span class="mi">2048</span><span class="p">,</span> <span class="mi">8192</span><span class="p">):</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;</span><span class="se">\n</span><span class="s2">--- 上下文 </span><span class="si">{</span><span class="n">S</span><span class="si">}</span><span class="s2"> ---&quot;</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;  B_max（KV 天花板）: </span><span class="si">{</span><span class="n">budget</span><span class="o">/</span><span class="p">(</span><span class="n">kv_tok</span><span class="o">*</span><span class="n">S</span><span class="p">)</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+    <span class="k">for</span> <span class="n">B</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">32</span><span class="p">,</span> <span class="mi">64</span><span class="p">,</span> <span class="mi">128</span><span class="p">):</span>
+        <span class="n">byts</span> <span class="o">=</span> <span class="n">weights</span> <span class="o">+</span> <span class="n">B</span> <span class="o">*</span> <span class="n">S</span> <span class="o">*</span> <span class="n">kv_tok</span>
+        <span class="k">if</span> <span class="n">byts</span> <span class="o">&gt;</span> <span class="n">budget</span> <span class="o">+</span> <span class="n">weights</span><span class="p">:</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;  B=</span><span class="si">{</span><span class="n">B</span><span class="si">:</span><span class="s2">4d</span><span class="si">}</span><span class="s2">  装不下&quot;</span><span class="p">);</span> <span class="k">continue</span>
+        <span class="n">t_mem</span> <span class="o">=</span> <span class="n">byts</span> <span class="o">/</span> <span class="p">(</span><span class="n">BW_TBS</span> <span class="o">*</span> <span class="mf">1e12</span> <span class="o">*</span> <span class="n">MBU</span><span class="p">)</span>
+        <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">&quot;  B=</span><span class="si">{</span><span class="n">B</span><span class="si">:</span><span class="s2">4d</span><span class="si">}</span><span class="s2">  ITL 下界 </span><span class="si">{</span><span class="n">t_mem</span><span class="o">*</span><span class="mf">1e3</span><span class="si">:</span><span class="s2">6.2f</span><span class="si">}</span><span class="s2"> ms   &quot;</span>
+              <span class="sa">f</span><span class="s2">&quot;吞吐 </span><span class="si">{</span><span class="n">B</span><span class="o">/</span><span class="n">t_mem</span><span class="si">:</span><span class="s2">8.0f</span><span class="si">}</span><span class="s2"> tok/s   &quot;</span>
+              <span class="sa">f</span><span class="s2">&quot;强度 </span><span class="si">{</span><span class="n">B</span><span class="si">:</span><span class="s2">4d</span><span class="si">}</span><span class="s2"> vs ridge </span><span class="si">{</span><span class="n">PEAK_TFLOPS</span><span class="o">*</span><span class="mf">1e12</span><span class="o">/</span><span class="p">(</span><span class="n">BW_TBS</span><span class="o">*</span><span class="mf">1e12</span><span class="p">)</span><span class="si">:</span><span class="s2">.0f</span><span class="si">}</span><span class="s2">&quot;</span><span class="p">)</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">测量之前的预测</th>
+<th style="text-align: right;">值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">每 token KV</td>
+<td style="text-align: right;"><code>___</code> KiB</td>
+</tr>
+<tr>
+<td style="text-align: left;">权重字节</td>
+<td style="text-align: right;"><code>___</code> GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">KV 预算</td>
+<td style="text-align: right;"><code>___</code> GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">Ridge point</td>
+<td style="text-align: right;"><code>___</code> FLOP/byte</td>
+</tr>
+<tr>
+<td style="text-align: left;">2K 上下文下的 <span class="arithmatex">\(B_{\max}\)</span></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><span class="arithmatex">\(B = 32\)</span>、2K 时的 ITL 下界</td>
+<td style="text-align: right;"><code>___</code> ms</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="1batch-size">第一部分：实验 1——Batch Size 扫描<a class="headerlink" href="#1batch-size" title="Permanent link">&para;</a></h2>
+<p><strong>待验证的论断</strong>（<a href="../02_batching/">笔记 2 §2.1</a>）：随 batch 增长，吞吐上升远快于 ITL，因为权重读取被摊薄而 KV 流量没有。</p>
+<div class="highlight"><pre><span></span><code><span class="nv">MODEL</span><span class="o">=</span>meta-llama/Llama-3.2-1B-Instruct
+mkdir<span class="w"> </span>-p<span class="w"> </span>results
+
+<span class="k">for</span><span class="w"> </span>C<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="m">1</span><span class="w"> </span><span class="m">2</span><span class="w"> </span><span class="m">4</span><span class="w"> </span><span class="m">8</span><span class="w"> </span><span class="m">16</span><span class="w"> </span><span class="m">32</span><span class="w"> </span><span class="m">64</span><span class="w"> </span><span class="m">128</span><span class="w"> </span><span class="m">256</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">  </span>vllm<span class="w"> </span>bench<span class="w"> </span>serve<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--model<span class="w"> </span><span class="nv">$MODEL</span><span class="w"> </span>--base-url<span class="w"> </span>http://localhost:8000<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--dataset-name<span class="w"> </span>random<span class="w"> </span>--random-input-len<span class="w"> </span><span class="m">2048</span><span class="w"> </span>--random-output-len<span class="w"> </span><span class="m">128</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--max-concurrency<span class="w"> </span><span class="nv">$C</span><span class="w"> </span>--num-prompts<span class="w"> </span><span class="k">$((</span><span class="nv">C</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">10</span><span class="k">))</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--percentile-metrics<span class="w"> </span>ttft,tpot,itl,e2el<span class="w"> </span>--metric-percentiles<span class="w"> </span><span class="m">50</span>,95,99<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--save-result<span class="w"> </span>--result-filename<span class="w"> </span>results/sweep_c<span class="si">${</span><span class="nv">C</span><span class="si">}</span>.json
+<span class="w">  </span>sleep<span class="w"> </span><span class="m">5</span>
+<span class="k">done</span>
+</code></pre></div>
+<p>跑的同时，在第二个终端里抓下<strong>服务端</strong>认为发生了什么——这是大多数人会跳过的部分，而它正是让结果可解释的东西：</p>
+<div class="highlight"><pre><span></span><code><span class="k">while</span><span class="w"> </span>true<span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">  </span>curl<span class="w"> </span>-s<span class="w"> </span>localhost:8000/metrics<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s1">&#39;num_requests_(running|waiting)|gpu_cache_usage_perc|num_preemptions_total&#39;</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-v<span class="w"> </span><span class="s1">&#39;^#&#39;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>tr<span class="w"> </span><span class="s1">&#39;\n&#39;</span><span class="w"> </span><span class="s1">&#39; &#39;</span>
+<span class="w">  </span><span class="nb">echo</span><span class="w"> </span><span class="s2">&quot; @ </span><span class="k">$(</span>date<span class="w"> </span>+%s<span class="k">)</span><span class="s2">&quot;</span>
+<span class="w">  </span>sleep<span class="w"> </span><span class="m">2</span>
+<span class="k">done</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>tee<span class="w"> </span>results/server_state.log
+</code></pre></div>
+<h3 id="_2">结果<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">并发</th>
+<th style="text-align: right;">实际运行 batch</th>
+<th style="text-align: right;">TTFT p50 (ms)</th>
+<th style="text-align: right;">ITL p50 (ms)</th>
+<th style="text-align: right;"><strong>ITL 预测值</strong></th>
+<th style="text-align: right;">输出 tok/s</th>
+<th style="text-align: right;">KV 利用率 %</th>
+<th style="text-align: right;">抢占次数</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="_3">要检查什么<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[ ] <strong>吞吐上升远快于 ITL。</strong> 笔记预测这个区间内吞吐约 47×、ITL 约 5×。算出你自己的比值：吞吐 <code>___</code>× vs ITL <code>___</code>×。</li>
+<li>[ ] <strong>吞吐曲线是凹的</strong>，会在 KV 流量超过权重流量之后走平。你预测的交叉点在 <span class="arithmatex">\(B \cdot S = Pw/\text{KV}_{\text{tok}}\)</span> = <code>___</code>。</li>
+<li>[ ] <strong>实测 ITL ÷ 预测下界</strong>保持在一个窄带内。记下来：<code>___</code>。若在 1.3–1.6，说明你是 memory-bound 的、模型有效。若它随 batch 上漂，说明有别的东西进入了这一步。</li>
+<li>[ ] <strong>TTFT 先平坦、后陡升。</strong> 那个拐点就是服务器饱和的位置。</li>
+</ul>
+<div class="admonition tip">
+<p class="admonition-title">最可能出现的意外</p>
+<p>在并发 1–4 时，实测 ITL 常常<strong>比下界差很多</strong>，因为 kernel launch 开销和 Python 侧的每步成本是固定的、此时无法被摊薄。这是真实现象、值得亲眼一见；它正是<a href="../04_diagnostic_playbook/">笔记 4</a> 里「小 batch 下 MBU 低于 50%」那个分支的机制。把服务端加上 <code>--enforce-eager</code> 再跑一次并发 1，会看到效果<strong>急剧</strong>变差——这就把 CUDA graph 隔离成了原因。</p>
+</div>
+<hr />
+<h2 id="2-kv">第二部分：实验 2——找到 KV 天花板<a class="headerlink" href="#2-kv" title="Permanent link">&para;</a></h2>
+<p><strong>待验证的论断</strong>（<a href="../03_kv_cache/">笔记 3 §2.2</a>）：并发被 <span class="arithmatex">\(\text{预算} / (\text{KV}_{\text{tok}} \times S)\)</span> 卡住，越过它会产生<strong>抢占</strong>，而不是平滑退化。</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># 长上下文、高并发——故意越过天花板。</span>
+<span class="k">for</span><span class="w"> </span>C<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="m">16</span><span class="w"> </span><span class="m">32</span><span class="w"> </span><span class="m">64</span><span class="w"> </span><span class="m">128</span><span class="w"> </span><span class="m">256</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">  </span>vllm<span class="w"> </span>bench<span class="w"> </span>serve<span class="w"> </span>--model<span class="w"> </span><span class="nv">$MODEL</span><span class="w"> </span>--base-url<span class="w"> </span>http://localhost:8000<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--dataset-name<span class="w"> </span>random<span class="w"> </span>--random-input-len<span class="w"> </span><span class="m">8192</span><span class="w"> </span>--random-output-len<span class="w"> </span><span class="m">64</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--max-concurrency<span class="w"> </span><span class="nv">$C</span><span class="w"> </span>--num-prompts<span class="w"> </span><span class="k">$((</span><span class="nv">C</span><span class="w"> </span><span class="o">*</span><span class="w"> </span><span class="m">4</span><span class="k">))</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--percentile-metrics<span class="w"> </span>ttft,tpot<span class="w"> </span>--metric-percentiles<span class="w"> </span><span class="m">50</span>,99<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--save-result<span class="w"> </span>--result-filename<span class="w"> </span>results/kv_c<span class="si">${</span><span class="nv">C</span><span class="si">}</span>.json
+<span class="w">  </span>curl<span class="w"> </span>-s<span class="w"> </span>localhost:8000/metrics<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-E<span class="w"> </span><span class="s1">&#39;num_preemptions_total&#39;</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>-v<span class="w"> </span><span class="s1">&#39;^#&#39;</span>
+<span class="k">done</span>
+</code></pre></div>
+<h3 id="_4">结果<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">并发</th>
+<th style="text-align: right;">KV 利用率 %</th>
+<th style="text-align: right;">抢占（累计）</th>
+<th style="text-align: right;">TTFT p50</th>
+<th style="text-align: right;">TTFT p99</th>
+<th style="text-align: right;">输出 tok/s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">对照</th>
+<th style="text-align: right;">值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">第零部分算出的 <span class="arithmatex">\(B_{\max}\)</span></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">首次出现抢占时的并发</td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">引擎报告的 KV cache 大小（token）÷ 8192</td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>是否吻合在 ±20% 内？</strong></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="_5">要检查什么<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[ ] 天花板以下抢占是<strong>零</strong>，越过之后陡升。这是整个实验里最干净的一个信号。</li>
+<li>[ ] 在天花板处 <strong>TTFT p99 呈断崖</strong>而不是斜坡——就是<a href="../04_diagnostic_playbook/">笔记 4</a> 四特征表里的那个签名。</li>
+<li>[ ] 越过天花板后<strong>吞吐下降</strong>而不是走平，因为重算把 prefill 算力烧在了已经做过的工作上。</li>
+<li>[ ] 你算的 <span class="arithmatex">\(B_{\max}\)</span> 与观测到的拐点相差约 20% 以内。如果差很远，通常的元凶是预留项 <span class="arithmatex">\(R\)</span>——去读引擎启动日志里它实际分配的 KV。</li>
+</ul>
+<hr />
+<h2 id="3chunked-prefill">第三部分：实验 3——Chunked Prefill 与队头阻塞<a class="headerlink" href="#3chunked-prefill" title="Permanent link">&para;</a></h2>
+<p><strong>待验证的论断</strong>（<a href="../02_batching/">笔记 2 §3.1</a>）：落进 decode batch 的长 prefill 会大幅抬高 ITL p99，而切分把一次大尖刺换成若干次小的。</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># 服务器 A：大 token 预算 → 长 prefill 一步过完。</span>
+vllm<span class="w"> </span>serve<span class="w"> </span><span class="nv">$MODEL</span><span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span><span class="w"> </span>--max-num-batched-tokens<span class="w"> </span><span class="m">16384</span><span class="w"> </span>--max-model-len<span class="w"> </span><span class="m">16384</span>
+
+<span class="c1"># 服务器 B：小 token 预算 → prefill 被切分。</span>
+vllm<span class="w"> </span>serve<span class="w"> </span><span class="nv">$MODEL</span><span class="w"> </span>--port<span class="w"> </span><span class="m">8001</span><span class="w"> </span>--max-num-batched-tokens<span class="w"> </span><span class="m">512</span><span class="w">  </span>--max-model-len<span class="w"> </span><span class="m">16384</span>
+</code></pre></div>
+<p>用<strong>混合</strong>负载去压——稳定的短 decode 加上偶发的长 prompt，这才是让效应显现的关键：</p>
+<div class="highlight"><pre><span></span><code><span class="k">for</span><span class="w"> </span>PORT<span class="w"> </span><span class="k">in</span><span class="w"> </span><span class="m">8000</span><span class="w"> </span><span class="m">8001</span><span class="p">;</span><span class="w"> </span><span class="k">do</span>
+<span class="w">  </span><span class="c1"># 后台：稳定的短 prompt 解码负载</span>
+<span class="w">  </span>vllm<span class="w"> </span>bench<span class="w"> </span>serve<span class="w"> </span>--model<span class="w"> </span><span class="nv">$MODEL</span><span class="w"> </span>--base-url<span class="w"> </span>http://localhost:<span class="nv">$PORT</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--dataset-name<span class="w"> </span>random<span class="w"> </span>--random-input-len<span class="w"> </span><span class="m">128</span><span class="w"> </span>--random-output-len<span class="w"> </span><span class="m">512</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--max-concurrency<span class="w"> </span><span class="m">16</span><span class="w"> </span>--num-prompts<span class="w"> </span><span class="m">160</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--percentile-metrics<span class="w"> </span>itl,tpot<span class="w"> </span>--metric-percentiles<span class="w"> </span><span class="m">50</span>,95,99<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--save-result<span class="w"> </span>--result-filename<span class="w"> </span>results/hol_short_<span class="si">${</span><span class="nv">PORT</span><span class="si">}</span>.json<span class="w"> </span><span class="p">&amp;</span>
+<span class="w">  </span>sleep<span class="w"> </span><span class="m">3</span>
+<span class="w">  </span><span class="c1"># 前台：向同一台服务器注入偶发的长 prefill</span>
+<span class="w">  </span>vllm<span class="w"> </span>bench<span class="w"> </span>serve<span class="w"> </span>--model<span class="w"> </span><span class="nv">$MODEL</span><span class="w"> </span>--base-url<span class="w"> </span>http://localhost:<span class="nv">$PORT</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--dataset-name<span class="w"> </span>random<span class="w"> </span>--random-input-len<span class="w"> </span><span class="m">8192</span><span class="w"> </span>--random-output-len<span class="w"> </span><span class="m">16</span><span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--max-concurrency<span class="w"> </span><span class="m">1</span><span class="w"> </span>--num-prompts<span class="w"> </span><span class="m">8</span><span class="w"> </span>--request-rate<span class="w"> </span><span class="m">0</span>.5<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--save-result<span class="w"> </span>--result-filename<span class="w"> </span>results/hol_long_<span class="si">${</span><span class="nv">PORT</span><span class="si">}</span>.json
+<span class="w">  </span><span class="nb">wait</span>
+<span class="k">done</span>
+</code></pre></div>
+<h3 id="_6">结果<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: right;">服务器 A（预算 16384）</th>
+<th style="text-align: right;">服务器 B（预算 512）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">短请求 ITL p50</td>
+<td style="text-align: right;"><code>___</code> ms</td>
+<td style="text-align: right;"><code>___</code> ms</td>
+</tr>
+<tr>
+<td style="text-align: left;">短请求 <strong>ITL p99</strong></td>
+<td style="text-align: right;"><code>___</code> ms</td>
+<td style="text-align: right;"><code>___</code> ms</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>p99 / p50 比</strong></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">长请求 TTFT p50</td>
+<td style="text-align: right;"><code>___</code> ms</td>
+<td style="text-align: right;"><code>___</code> ms</td>
+</tr>
+<tr>
+<td style="text-align: left;">总体输出 tok/s</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="_7">要检查什么<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[ ] 服务器 A 的 <strong>ITL p99 是其 p50 的很多倍</strong>；服务器 B 的比值接近 1。这就是直接看到的队头阻塞。</li>
+<li>[ ] 服务器 B 的<strong>长请求 TTFT 略差。</strong> 那就是切分的代价，而<strong>看见它</strong>能让你不再把 chunked prefill 描述成白赚的收益。</li>
+<li>[ ] 总吞吐大致不变——切分是在<strong>搬动</strong>延迟，不是在创造它。</li>
+<li>[ ] 再起第三台服务器试 <code>--max-num-batched-tokens 128</code>。Prefill 整体应该<strong>变慢</strong>，因为 chunk 掉到了 ridge point 以下（<a href="../02_batching/">笔记 2 §3.2</a>）。记录：<code>___</code>。</li>
+</ul>
+<hr />
+<h2 id="4prefix-caching">第四部分：实验 4——Prefix Caching<a class="headerlink" href="#4prefix-caching" title="Permanent link">&para;</a></h2>
+<p><strong>待验证的论断</strong>（<a href="../03_kv_cache/">笔记 3 §4.2</a>）：prefix caching 按 prompt 中共享部分的比例降低 TTFT，而对 ITL 毫无作用。</p>
+<div class="highlight"><pre><span></span><code>vllm<span class="w"> </span>serve<span class="w"> </span><span class="nv">$MODEL</span><span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span><span class="w"> </span>--enable-prefix-caching<span class="w">   </span><span class="c1"># （V1 默认开）</span>
+vllm<span class="w"> </span>serve<span class="w"> </span><span class="nv">$MODEL</span><span class="w"> </span>--port<span class="w"> </span><span class="m">8001</span><span class="w"> </span>--no-enable-prefix-caching
+</code></pre></div>
+<p>用带长固定前缀的 <code>sonnet</code> 数据集，或者自己造一个共享前缀负载：</p>
+<div class="highlight"><pre><span></span><code>python<span class="w"> </span>-<span class="w"> </span><span class="s">&lt;&lt;&#39;PY&#39;</span>
+<span class="s">import json, random</span>
+<span class="s">prefix = &quot;You are a helpful assistant. &quot; * 200      # 约 1000 个共享 token</span>
+<span class="s">out = [{&quot;prompt&quot;: prefix + f&quot;Question {i}: explain topic {random.randint(0,999)}.&quot;,</span>
+<span class="s">        &quot;completion&quot;: &quot;&quot;} for i in range(200)]</span>
+<span class="s">json.dump(out, open(&quot;shared_prefix.json&quot;, &quot;w&quot;))</span>
+<span class="s">PY</span>
+</code></pre></div>
+<h3 id="_8">结果<a class="headerlink" href="#_8" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: right;">Prefix caching 开</th>
+<th style="text-align: right;">Prefix caching 关</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">TTFT p50，第一遍（冷）</td>
+<td style="text-align: right;"><code>___</code> ms</td>
+<td style="text-align: right;"><code>___</code> ms</td>
+</tr>
+<tr>
+<td style="text-align: left;">TTFT p50，第二遍（热）</td>
+<td style="text-align: right;"><code>___</code> ms</td>
+<td style="text-align: right;"><code>___</code> ms</td>
+</tr>
+<tr>
+<td style="text-align: left;">ITL p50</td>
+<td style="text-align: right;"><code>___</code> ms</td>
+<td style="text-align: right;"><code>___</code> ms</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>prefix_cache_hits / queries</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_9">要检查什么<a class="headerlink" href="#_9" title="Permanent link">&para;</a></h3>
+<ul>
+<li>[ ] <strong>热态 TTFT 按共享比例下降。</strong> 1,050 token 的 prompt 里有 1,000 token 共享前缀时，预期降幅 90%+。你的：<code>___</code>%。</li>
+<li>[ ] <strong>ITL 不变。</strong> Prefix caching 只是 prefill 优化——确认这一点比确认 TTFT 收益更有价值，因为这才是人们会搞错的部分。</li>
+<li>[ ] 把共享文本挪到 prompt <strong>末尾</strong>再跑一遍。命中率应该塌到约 0，因为匹配从位置 0 开始。这是整个实验里最有教益的五分钟。</li>
+</ul>
+<hr />
+<h2 id="_10">第五部分：可选实验<a class="headerlink" href="#_10" title="Permanent link">&para;</a></h2>
+<h3 id="5-5">实验 5——量化（<a href="../05_quantization/">笔记 5</a>）<a class="headerlink" href="#5-5" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code>vllm<span class="w"> </span>serve<span class="w"> </span><span class="nv">$MODEL</span><span class="w"> </span>--port<span class="w"> </span><span class="m">8000</span><span class="w">                                   </span><span class="c1"># bf16 基线</span>
+vllm<span class="w"> </span>serve<span class="w"> </span><span class="nv">$MODEL</span><span class="w"> </span>--port<span class="w"> </span><span class="m">8001</span><span class="w"> </span>--quantization<span class="w"> </span>fp8<span class="w">                </span><span class="c1"># FP8 W8A8（Hopper+）</span>
+vllm<span class="w"> </span>serve<span class="w"> </span><span class="nv">$MODEL</span><span class="w"> </span>--port<span class="w"> </span><span class="m">8002</span><span class="w"> </span>--quantization<span class="w"> </span>fp8<span class="w"> </span>--kv-cache-dtype<span class="w"> </span>fp8
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">配置</th>
+<th style="text-align: right;">B=1 的 ITL</th>
+<th style="text-align: right;">B=32 的 ITL</th>
+<th style="text-align: right;">B=128 的 ITL</th>
+<th style="text-align: right;">8K 的 <span class="arithmatex">\(B_{\max}\)</span></th>
+<th style="text-align: right;">B=128 的 tok/s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">bf16</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">FP8 权重</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">FP8 权重 + FP8 KV</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>[ ] <strong>FP8 权重的加速随 batch 增大而缩小</strong>——KV 项没动。由<a href="../05_quantization/">笔记 5 §2.1</a> 预测；实测：<code>___</code>。</li>
+<li>[ ] <strong>加上 FP8 KV 会在大 batch 下把收益找回来</strong>，同时把 <span class="arithmatex">\(B_{\max}\)</span> 大致翻倍。</li>
+<li>[ ] 做一次快速质量检查——困惑度加上几十条 prompt 与 bf16 输出的对比——亲眼看看困惑度有多不敏感。</li>
+</ul>
+<h3 id="6-8">实验 6——投机解码（<a href="../08_speculative_decoding/">笔记 8</a>）<a class="headerlink" href="#6-8" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code>vllm<span class="w"> </span>serve<span class="w"> </span><span class="nv">$MODEL</span><span class="w"> </span>--port<span class="w"> </span><span class="m">8001</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--speculative-config<span class="w"> </span><span class="s1">&#39;{&quot;method&quot;:&quot;ngram&quot;,&quot;num_speculative_tokens&quot;:4,</span>
+<span class="s1">                         &quot;prompt_lookup_max&quot;:8,&quot;prompt_lookup_min&quot;:3}&#39;</span>
+</code></pre></div>
+<p>刻意在两种负载上测：一个<strong>摘要</strong>类 prompt（输出大量抄输入）和一个<strong>开放式创意</strong>类 prompt。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">负载</th>
+<th style="text-align: right;">接受率</th>
+<th style="text-align: right;">B=1 的 ITL</th>
+<th style="text-align: right;">B=32 的 ITL</th>
+<th style="text-align: right;">B=128 的 ITL</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">摘要，关投机</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">摘要，开投机</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">创意，开投机</td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+<td style="text-align: right;"><code>___</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>[ ] 两种负载的接受率差异<strong>极大</strong>——这就是本实验的要点，也是 <span class="arithmatex">\(\alpha\)</span> 必须在生产而不是基准里测的理由。</li>
+<li>[ ] 加速随 batch 增大而缩小，而且侵蚀比纯模型预测的更快，因为草稿自身的代价也在涨。</li>
+<li>[ ] 检查 <span class="arithmatex">\((1 - \alpha^{k+1})/(1-\alpha)\)</span> 是否预测得中你观测到的「每次 verify 的 token 数」：<code>___</code>。</li>
+</ul>
+<hr />
+<h2 id="_11">第六部分：作图与写入笔记<a class="headerlink" href="#_11" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="c1"># plot.py —— 值得拥有的三张图。</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">json</span><span class="o">,</span><span class="w"> </span><span class="nn">glob</span><span class="o">,</span><span class="w"> </span><span class="nn">matplotlib.pyplot</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">plt</span>
+
+<span class="n">rows</span> <span class="o">=</span> <span class="p">[]</span>
+<span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">glob</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">&quot;results/sweep_c*.json&quot;</span><span class="p">)):</span>
+    <span class="n">d</span> <span class="o">=</span> <span class="n">json</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="nb">open</span><span class="p">(</span><span class="n">f</span><span class="p">))</span>
+    <span class="n">rows</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">d</span><span class="p">[</span><span class="s2">&quot;max_concurrency&quot;</span><span class="p">],</span> <span class="n">d</span><span class="p">[</span><span class="s2">&quot;median_itl_ms&quot;</span><span class="p">],</span>
+                 <span class="n">d</span><span class="p">[</span><span class="s2">&quot;output_throughput&quot;</span><span class="p">],</span> <span class="n">d</span><span class="p">[</span><span class="s2">&quot;median_ttft_ms&quot;</span><span class="p">]))</span>
+<span class="n">rows</span><span class="o">.</span><span class="n">sort</span><span class="p">()</span>
+<span class="n">c</span><span class="p">,</span> <span class="n">itl</span><span class="p">,</span> <span class="n">tput</span><span class="p">,</span> <span class="n">ttft</span> <span class="o">=</span> <span class="nb">zip</span><span class="p">(</span><span class="o">*</span><span class="n">rows</span><span class="p">)</span>
+
+<span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">15</span><span class="p">,</span> <span class="mi">4</span><span class="p">))</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">itl</span><span class="p">,</span> <span class="s2">&quot;o-&quot;</span><span class="p">);</span>  <span class="n">ax</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">xscale</span><span class="o">=</span><span class="s2">&quot;log&quot;</span><span class="p">,</span> <span class="n">xlabel</span><span class="o">=</span><span class="s2">&quot;并发&quot;</span><span class="p">,</span> <span class="n">ylabel</span><span class="o">=</span><span class="s2">&quot;ITL p50 (ms)&quot;</span><span class="p">,</span>
+                                     <span class="n">title</span><span class="o">=</span><span class="s2">&quot;ITL vs batch —— 应缓慢上升&quot;</span><span class="p">)</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">tput</span><span class="p">,</span> <span class="s2">&quot;o-&quot;</span><span class="p">);</span> <span class="n">ax</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">xscale</span><span class="o">=</span><span class="s2">&quot;log&quot;</span><span class="p">,</span> <span class="n">xlabel</span><span class="o">=</span><span class="s2">&quot;并发&quot;</span><span class="p">,</span> <span class="n">ylabel</span><span class="o">=</span><span class="s2">&quot;输出 tok/s&quot;</span><span class="p">,</span>
+                                     <span class="n">title</span><span class="o">=</span><span class="s2">&quot;吞吐 vs batch —— 凹形、趋于饱和&quot;</span><span class="p">)</span>
+<span class="n">ax</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span><span class="n">c</span><span class="p">,</span> <span class="n">ttft</span><span class="p">,</span> <span class="s2">&quot;o-&quot;</span><span class="p">);</span> <span class="n">ax</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">set</span><span class="p">(</span><span class="n">xscale</span><span class="o">=</span><span class="s2">&quot;log&quot;</span><span class="p">,</span> <span class="n">xlabel</span><span class="o">=</span><span class="s2">&quot;并发&quot;</span><span class="p">,</span> <span class="n">ylabel</span><span class="o">=</span><span class="s2">&quot;TTFT p50 (ms)&quot;</span><span class="p">,</span>
+                                     <span class="n">title</span><span class="o">=</span><span class="s2">&quot;TTFT vs batch —— 平坦，然后拐点&quot;</span><span class="p">)</span>
+<span class="k">for</span> <span class="n">a</span> <span class="ow">in</span> <span class="n">ax</span><span class="p">:</span> <span class="n">a</span><span class="o">.</span><span class="n">grid</span><span class="p">(</span><span class="n">alpha</span><span class="o">=</span><span class="mf">.3</span><span class="p">)</span>
+<span class="n">plt</span><span class="o">.</span><span class="n">tight_layout</span><span class="p">();</span> <span class="n">plt</span><span class="o">.</span><span class="n">savefig</span><span class="p">(</span><span class="s2">&quot;results/curves.png&quot;</span><span class="p">,</span> <span class="n">dpi</span><span class="o">=</span><span class="mi">150</span><span class="p">)</span>
+</code></pre></div>
+<p>把 <code>predict.py</code> 给出的<strong>预测</strong> ITL 下界叠到第一张图上。两条线之间的间距<strong>就是</strong>你的 MBU，而把这个间距随 batch 变化画出来，比任何单个数字都更有信息量。</p>
+<h3 id="_12">当测量与预测不一致时<a class="headerlink" href="#_12" title="Permanent link">&para;</a></h3>
+<p>真正的学习发生在这里。按下表往下排查：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">症状</th>
+<th style="text-align: left;">最可能的原因</th>
+<th style="text-align: left;">怎么查</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>小</strong> batch 下 ITL 远差于下界</td>
+<td style="text-align: left;">Kernel launch / 每步开销没被摊薄</td>
+<td style="text-align: left;">与 <code>--enforce-eager</code> 对比；差距应该拉大</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>所有</strong> batch 下 ITL 都远差于下界</td>
+<td style="text-align: left;">带宽假设错了，或注意力后端选错了</td>
+<td style="text-align: left;"><code>nvidia-smi -q -d CLOCK</code> 看降频；查启动日志里选中的后端</td>
+</tr>
+<tr>
+<td style="text-align: left;">ITL <strong>好于</strong>下界</td>
+<td style="text-align: left;">你的上下文比假设的短——在飞的实际 KV 更少</td>
+<td style="text-align: left;">用 <code>request_prompt_tokens</code> 的均值，而不是配置的长度</td>
+</tr>
+<tr>
+<td style="text-align: left;"><span class="arithmatex">\(B_{\max}\)</span> 远低于预测</td>
+<td style="text-align: left;">预留项 <span class="arithmatex">\(R\)</span> 比假设的大</td>
+<td style="text-align: left;">读引擎启动时报告的 KV cache 大小</td>
+</tr>
+<tr>
+<td style="text-align: left;">吞吐在各并发下都持平</td>
+<td style="text-align: left;">压测客户端是瓶颈</td>
+<td style="text-align: left;"><code>num_requests_waiting</code> ≈ 0 → <a href="../02_batching/">笔记 2 §5.1</a></td>
+</tr>
+<tr>
+<td style="text-align: left;">一切都有 ±20% 噪声</td>
+<td style="text-align: left;">热降频、共租、或 prompt 太少</td>
+<td style="text-align: left;">调高 <code>--num-prompts</code>；查时钟；重复多轮</td>
+</tr>
+</tbody>
+</table>
+<p><strong>把这些不一致写进笔记。</strong> 一篇写着「模型预测 7.4 ms、我测到 11.2 ms，原因如下」的笔记，在面试里比一篇只有预测值的笔记值钱得多。</p>
+<hr />
+<h2 id="_13">常见追问<a class="headerlink" href="#_13" title="Permanent link">&para;</a></h2>
+<p><strong>1. 为什么扫并发而不是扫 <code>max_num_seqs</code>？</strong>
+因为 <code>max_num_seqs</code> 是上界不是目标——实际 batch 是施加负载产生的、再被这个上界和 KV 预算截住。在负载固定的前提下扫这个上界，常常产出三个一模一样的测量，而那正是<a href="../02_batching/">笔记 2 §5.1</a> 描述的失效模式。<strong>扫负载</strong>，并记录实际 batch，这样你才知道自己采样的是曲面上的哪个点。</p>
+<p><strong>2. 为什么要在客户端数字之外记录 <code>num_requests_running</code>？</strong>
+因为它是唯一能确定「这次运行对应吞吐/延迟曲面上哪个点」的方式。客户端并发是<strong>施加的</strong>负载；服务端运行中的 batch 才是真正决定单步耗时的东西。没有它，一个平坦的结果是无法解释的——你分不清「旋钮没用」和「旋钮从未被触发」。</p>
+<p><strong>3. 我测到的 ITL 是预测下界的 1.5 倍，模型错了吗？</strong>
+没错——那正是 65–70% 的预期 MBU。下界假设 100% 的峰值带宽，而没有任何真实 kernel 能做到。比值在 1.3–1.6 就确认了你是 memory-bound 的、模型在起作用。该担心的是比值超过 2，或者比值<strong>随 batch 变化</strong>——两者都说明有权重和 KV 读取之外的东西在吃这一步。</p>
+<p><strong>4. 哪一个实验最能证明 decode 是 memory-bound 的？</strong>
+实验 1 的吞吐那一列。从 batch 1 到 128，吞吐乘了大约 40–50 倍而 ITL 只乘了约 5 倍。如果 decode 是 compute-bound 的，吞吐会是平的——每个 token 无论多少序列共享这一步都要花同样的算术。这个不对称之所以可能，唯一的原因就是主导成本是一次被整个 batch 共享的权重读取。</p>
+<p><strong>5. 为什么把共享文本挪到末尾之后 prefix caching 就失效了？</strong>
+因为匹配是从位置 0 开始的哈希链：一个 block 的身份取决于它之前的每一个 token，所以前面接着不同内容的共享<strong>后缀</strong>会哈希成不同的值，无法复用。这是整个实验里最可行动的一条——把系统提示和 few-shot 例子放前面、把每用户内容放后面，是很多部署白白送掉的免费 TTFT。</p>
+<p><strong>6. 这个实验该花多少钱？</strong>
+方案 A 下不到 $10。实验 1–4 含准备大约两小时 GPU 时间，可选实验再加一小时。刻意保持便宜：目标是用自己的眼睛看到四五种曲线形状，而不是产出可发表的 benchmark，而在「理解第三位有效数字为什么在那里」面前，第五位有效数字的边际价值是零。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

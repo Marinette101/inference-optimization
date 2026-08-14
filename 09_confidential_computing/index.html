@@ -1,0 +1,1648 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU">
+      
+      
+        <meta name="author" content="linghuanym">
+      
+      
+        <link rel="canonical" href="https://marinette101.github.io/inference-optimization/09_confidential_computing/">
+      
+      
+        <link rel="prev" href="../08_speculative_decoding/">
+      
+      
+        <link rel="next" href="../10_disaggregated_serving/">
+      
+      
+        
+          <link rel="alternate" href="./" hreflang="en">
+        
+          <link rel="alternate" href="../zh/09_confidential_computing/" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Note 9 - Confidential Computing Overhead - LLM Inference Performance & Cost Optimization</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/custom.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#note-9-where-confidential-computing-overhead-actually-lands" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="LLM Inference Performance &amp; Cost Optimization" class="md-header__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            LLM Inference Performance & Cost Optimization
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Note 9 - Confidential Computing Overhead
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh/09_confidential_computing/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="LLM Inference Performance &amp; Cost Optimization" class="md-nav__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    LLM Inference Performance & Cost Optimization
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Problem Statement & Curriculum
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_prefill_vs_decode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 1 - Prefill vs Decode - Two Different Machines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_batching/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 2 - Batching - The Throughput/Latency Surface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_kv_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 3 - KV Cache - The Real Capacity Constraint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../04_diagnostic_playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 4 - The Diagnostic Playbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../05_quantization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 5 - Quantization - What Each Kind Actually Buys
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../06_attention_kernels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 6 - Attention Kernels - FlashAttention and Online Softmax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../07_parallelism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 7 - Parallelism for Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../08_speculative_decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 8 - Speculative Decoding
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 9 - Confidential Computing Overhead
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 9 - Confidential Computing Overhead
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#part-1-what-confidential-computing-actually-does" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 1: What Confidential Computing Actually Does
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-2-cost-by-phase" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 2: Cost by Phase
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 2: Cost by Phase">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-the-data-crossing-the-pcie-boundary-per-phase" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 The Data Crossing the PCIe Boundary, Per Phase
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-model-loading-is-the-exception-and-it-is-not-a-small-one" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 Model Loading Is the Exception, and It Is Not a Small One
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-attestation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 Attestation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-3-the-cpu-pinning-null-result-stress-tested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 3: The CPU Pinning Null Result, Stress-Tested
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 3: The CPU Pinning Null Result, Stress-Tested">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-the-hypothesis-as-i-stated-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 The Hypothesis as I Stated It
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-where-it-is-right" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 Where It Is Right
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-where-it-is-incomplete" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 Where It Is Incomplete
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34-alternative-explanations-that-must-be-excluded" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4 Alternative Explanations That Must Be Excluded
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35-the-one-addition-that-would-make-it-airtight-a-positive-control" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.5 The One Addition That Would Make It Airtight: A Positive Control
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#36-where-pinning-would-show-up" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.6 Where Pinning Would Show Up
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-follow-up-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common Follow-Up Questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../10_disaggregated_serving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 10 - Disaggregated Prefill/Decode Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../11_cost_modeling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 11 - Cost Modeling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../12_hands_on_lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 12 - The Hands-On Lab
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_numbers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix A - Numbers You Should Know Cold
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_interview_checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix B - Interview Readiness Checklist
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_reading_list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix C - Primary Source Reading List
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#part-1-what-confidential-computing-actually-does" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 1: What Confidential Computing Actually Does
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-2-cost-by-phase" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 2: Cost by Phase
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 2: Cost by Phase">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-the-data-crossing-the-pcie-boundary-per-phase" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 The Data Crossing the PCIe Boundary, Per Phase
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-model-loading-is-the-exception-and-it-is-not-a-small-one" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 Model Loading Is the Exception, and It Is Not a Small One
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-attestation" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 Attestation
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-3-the-cpu-pinning-null-result-stress-tested" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 3: The CPU Pinning Null Result, Stress-Tested
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 3: The CPU Pinning Null Result, Stress-Tested">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-the-hypothesis-as-i-stated-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 The Hypothesis as I Stated It
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-where-it-is-right" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 Where It Is Right
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-where-it-is-incomplete" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 Where It Is Incomplete
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#34-alternative-explanations-that-must-be-excluded" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.4 Alternative Explanations That Must Be Excluded
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#35-the-one-addition-that-would-make-it-airtight-a-positive-control" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.5 The One Addition That Would Make It Airtight: A Positive Control
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#36-where-pinning-would-show-up" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.6 Where Pinning Would Show Up
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-follow-up-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common Follow-Up Questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="note-9-where-confidential-computing-overhead-actually-lands">Note 9: Where Confidential Computing Overhead Actually Lands<a class="headerlink" href="#note-9-where-confidential-computing-overhead-actually-lands" title="Permanent link">&para;</a></h1>
+<p>This note and the two that follow are the ones I can write from my own data. I co-owned a
+hardware-to-software benchmarking pipeline for Gemini on GDC that measured TTFT, inter-token
+latency, total response time, requests per minute and model loading time, plus CPU/memory/GPU
+utilization at the confidential-VM and pod layers, across <strong>CPU pinning on/off × three serving
+configurations</strong> — every run under confidential computing. CPU pinning had no measurable effect on
+performance or resource usage.</p>
+<p>A null result is only worth anything if you can defend the mechanism. Most of this note is spent
+doing that honestly, <strong>including where my working hypothesis is incomplete and what alternative
+explanations have to be ruled out before the causal claim is safe.</strong></p>
+<div class="admonition warning">
+<p class="admonition-title">Provenance and uncertainty — read this before quoting any number here</p>
+<p>Confidential-computing overhead figures are the <strong>most version-, driver- and
+platform-dependent numbers in these notes.</strong> Published measurements for GPU CC mode span more
+than an order of magnitude across driver generations, and they have improved substantially over
+time. Treat every number in Part 2 as an order of magnitude and a <em>method for reasoning</em>, not a
+specification. The structural argument — which phases are affected and which are not — is robust;
+the magnitudes are not.</p>
+</div>
+<hr />
+<h2 id="part-1-what-confidential-computing-actually-does">Part 1: What Confidential Computing Actually Does<a class="headerlink" href="#part-1-what-confidential-computing-actually-does" title="Permanent link">&para;</a></h2>
+<pre class="mermaid"><code>flowchart TD
+    subgraph CVM ["Confidential VM · AMD SEV-SNP or Intel TDX"]
+        APP["Inference server process"]
+        MEM["Guest memory&lt;br&gt;&lt;b&gt;encrypted by the memory controller&lt;/b&gt;&lt;br&gt;AES-XTS, key in hardware&lt;br&gt;integrity via RMP / page tracking"]
+        BB["&lt;b&gt;Bounce buffers&lt;/b&gt;&lt;br&gt;shared (unencrypted) pages&lt;br&gt;the only memory a device may DMA"]
+    end
+    subgraph HOST ["Untrusted host / hypervisor"]
+        HV["Cannot read guest memory&lt;br&gt;Cannot read PCIe payloads"]
+    end
+    subgraph GPU ["GPU in CC mode · H100+"]
+        HBM["HBM&lt;br&gt;&lt;b&gt;isolated&lt;/b&gt;, not accessible to host&lt;br&gt;compute runs on plaintext at full speed"]
+        SEC["Secure session&lt;br&gt;SPDM key exchange&lt;br&gt;&lt;b&gt;AES-GCM on all PCIe traffic&lt;/b&gt;"]
+    end
+    APP --&gt; MEM
+    MEM --&gt;|"copy"| BB
+    BB --&gt;|"DMA, encrypted"| SEC
+    SEC --&gt; HBM
+    HOST -.-&gt;|"blocked"| MEM
+    HOST -.-&gt;|"blocked"| HBM</code></pre>
+<p>Three mechanisms, three very different cost profiles:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Mechanism</th>
+<th style="text-align: left;">What it protects</th>
+<th style="text-align: left;">Where the cost lands</th>
+<th style="text-align: left;">Rough magnitude</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>CPU memory encryption</strong> (SEV-SNP / TDX)</td>
+<td style="text-align: left;">Guest RAM from the host</td>
+<td style="text-align: left;">Every host memory access; extra TLB/RMP checks</td>
+<td style="text-align: left;">2–8% on memory-bound CPU work; ~0–2% on compute-bound</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Encrypted PCIe + bounce buffers</strong></td>
+<td style="text-align: left;">Data in transit CPU↔GPU</td>
+<td style="text-align: left;"><strong>Every host↔device transfer</strong>: extra copy + AES-GCM</td>
+<td style="text-align: left;"><strong>Large</strong> — this is the one that matters</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Attestation</strong></td>
+<td style="text-align: left;">Establishing trust before keys are released</td>
+<td style="text-align: left;">Startup only</td>
+<td style="text-align: left;">Seconds, once</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>GPU HBM isolation</strong></td>
+<td style="text-align: left;">Device memory from the host</td>
+<td style="text-align: left;">Access control, not per-access crypto</td>
+<td style="text-align: left;"><strong>≈ 0 in steady state</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The last row is the crucial one and the one most people get wrong: <strong>compute inside the GPU is not
+slowed down.</strong> HBM is protected by isolating it — the host simply cannot map it — rather than by
+encrypting every access. Kernels run on plaintext data at full tensor-core and full HBM bandwidth.
+So everything in Notes 1–8 about roofline, bandwidth and batching applies <strong>unchanged</strong> under
+confidential computing.</p>
+<p>That single fact is what makes the rest of this note's argument work.</p>
+<hr />
+<h2 id="part-2-cost-by-phase">Part 2: Cost by Phase<a class="headerlink" href="#part-2-cost-by-phase" title="Permanent link">&para;</a></h2>
+<h3 id="21-the-data-crossing-the-pcie-boundary-per-phase">2.1 The Data Crossing the PCIe Boundary, Per Phase<a class="headerlink" href="#21-the-data-crossing-the-pcie-boundary-per-phase" title="Permanent link">&para;</a></h3>
+<p>This is the whole analysis, and it is just accounting:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Phase</th>
+<th style="text-align: right;">Host → device</th>
+<th style="text-align: right;">Device → host</th>
+<th style="text-align: left;">Frequency</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Model load</strong></td>
+<td style="text-align: right;"><strong>Full weights: 16 GB (8B), 141 GB (70B)</strong></td>
+<td style="text-align: right;">~0</td>
+<td style="text-align: left;">Once per pod start</td>
+</tr>
+<tr>
+<td style="text-align: left;">CUDA graph capture / warmup</td>
+<td style="text-align: right;">Small</td>
+<td style="text-align: right;">Small</td>
+<td style="text-align: left;">Once</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Prefill</strong></td>
+<td style="text-align: right;">Token IDs: <span class="arithmatex">\(S \times 4\)</span> bytes</td>
+<td style="text-align: right;">~0</td>
+<td style="text-align: left;">Per request</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Decode step</strong></td>
+<td style="text-align: right;">Token IDs: <span class="arithmatex">\(B \times 4\)</span> bytes</td>
+<td style="text-align: right;">Sampled tokens + logprobs</td>
+<td style="text-align: left;"><strong>Every step</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">Metrics / logging</td>
+<td style="text-align: right;">~0</td>
+<td style="text-align: right;">Kilobytes</td>
+<td style="text-align: left;">Per second</td>
+</tr>
+</tbody>
+</table>
+<p>Put numbers on the decode row, because that is where the argument lives. At batch 32:</p>
+<div class="arithmatex">\[
+\text{host} \to \text{device per step} = 32 \times 4 = \textbf{128 bytes}
+\]</div>
+<div class="arithmatex">\[
+\text{device} \to \text{host per step} \approx 32 \times (4 + \text{logprobs}) \approx \textbf{a few hundred bytes}
+\]</div>
+<p>At a 10 ms step, that is roughly <strong>100 KB/s across the PCIe boundary.</strong> Even if confidential
+computing degraded that path from 55 GB/s to 1 GB/s — a punishing assumption — the transfer would
+consume 0.0001 ms of a 10 ms step. <strong>Steady-state decode is off the encrypted path by five orders of
+magnitude.</strong></p>
+<p>Everything expensive — the 16 GB weight read, the 8.6 GB of KV traffic, all the FLOPs — happens
+entirely inside HBM and never touches PCIe at all.</p>
+<h3 id="22-model-loading-is-the-exception-and-it-is-not-a-small-one">2.2 Model Loading Is the Exception, and It Is Not a Small One<a class="headerlink" href="#22-model-loading-is-the-exception-and-it-is-not-a-small-one" title="Permanent link">&para;</a></h3>
+<p>The weights cross the encrypted path exactly once, and they are the largest transfer the system
+ever performs:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Model</th>
+<th style="text-align: right;">Weight bytes</th>
+<th style="text-align: right;">At ~55 GB/s (no CC)</th>
+<th style="text-align: right;">At 10 GB/s</th>
+<th style="text-align: right;">At 3 GB/s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Llama 3 8B (bf16)</td>
+<td style="text-align: right;">16.1 GB</td>
+<td style="text-align: right;">0.3 s</td>
+<td style="text-align: right;">1.6 s</td>
+<td style="text-align: right;">5.4 s</td>
+</tr>
+<tr>
+<td style="text-align: left;">Llama 3 8B (FP8)</td>
+<td style="text-align: right;">8.0 GB</td>
+<td style="text-align: right;">0.15 s</td>
+<td style="text-align: right;">0.8 s</td>
+<td style="text-align: right;">2.7 s</td>
+</tr>
+<tr>
+<td style="text-align: left;">Llama 3 70B (bf16)</td>
+<td style="text-align: right;">141 GB</td>
+<td style="text-align: right;">2.6 s</td>
+<td style="text-align: right;">14 s</td>
+<td style="text-align: right;">47 s</td>
+</tr>
+<tr>
+<td style="text-align: left;">Gemini-class, multi-host</td>
+<td style="text-align: right;">500 GB+</td>
+<td style="text-align: right;">9 s</td>
+<td style="text-align: right;">50 s</td>
+<td style="text-align: right;">167 s</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The conclusion that follows structurally, independent of which column is right for your platform:
+model loading time is the metric where confidential computing shows up, and it is the only one.</strong>
+It is a single large transfer over the one path CC actually taxes, while every latency and
+throughput metric lives on the device side.</p>
+<p>This is directly actionable, and it is what I would have instrumented more deeply:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Mitigation</th>
+<th style="text-align: left;">Effect</th>
+<th style="text-align: left;">Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Quantize weights</strong> (FP8)</td>
+<td style="text-align: left;">Halves the bytes crossing the boundary — and helps serving too</td>
+<td style="text-align: left;">Small accuracy loss</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Fewer, larger transfers</strong></td>
+<td style="text-align: left;">Amortizes per-transfer setup and bounce-buffer overhead</td>
+<td style="text-align: left;">Load-format work</td>
+</tr>
+<tr>
+<td style="text-align: left;">Local NVMe / node-local weight cache</td>
+<td style="text-align: left;">Removes network fetch, which often dominates anyway</td>
+<td style="text-align: left;">Storage</td>
+</tr>
+<tr>
+<td style="text-align: left;">Keep pods warm; avoid cold scale-out</td>
+<td style="text-align: left;">Sidesteps the cost entirely for steady traffic</td>
+<td style="text-align: left;">Idle capacity, i.e. utilization (<a href="../11_cost_modeling/">Note 11</a>)</td>
+</tr>
+<tr>
+<td style="text-align: left;">Pre-warmed images with weights baked in</td>
+<td style="text-align: left;">Removes the fetch, not the H2D copy</td>
+<td style="text-align: left;">Image size</td>
+</tr>
+</tbody>
+</table>
+<p>There is a fleet-level consequence worth stating: <strong>confidential computing makes cold starts more
+expensive, which makes aggressive autoscaling less attractive, which pushes you toward higher
+steady-state provisioning — and utilization is the dominant term in cost per token.</strong> The CC
+overhead that shows up on the bill is therefore not the microseconds; it is the reduced elasticity.
+That is a more interesting answer than "encryption costs a few percent."</p>
+<h3 id="23-attestation">2.3 Attestation<a class="headerlink" href="#23-attestation" title="Permanent link">&para;</a></h3>
+<p>Before keys are released, the CVM's SEV-SNP/TDX report and the GPU's attestation evidence are
+verified against a verifier. Seconds, once, at pod start. It adds to cold-start latency alongside
+weight loading and matters for exactly the same reason: not in steady state, but in how fast you can
+scale out. The mechanics of wiring this into a Kubernetes deployment are the subject of my
+confidential-computing-on-K8s notes rather than this one.</p>
+<hr />
+<h2 id="part-3-the-cpu-pinning-null-result-stress-tested">Part 3: The CPU Pinning Null Result, Stress-Tested<a class="headerlink" href="#part-3-the-cpu-pinning-null-result-stress-tested" title="Permanent link">&para;</a></h2>
+<h3 id="31-the-hypothesis-as-i-stated-it">3.1 The Hypothesis as I Stated It<a class="headerlink" href="#31-the-hypothesis-as-i-stated-it" title="Permanent link">&para;</a></h3>
+<blockquote>
+<p>LLM decode is GPU memory-bandwidth bound; per-request host work is small (token IDs in, tokens
+out); therefore NUMA locality never lands on the critical path — unlike a data-heavy workload.</p>
+</blockquote>
+<p><strong>Verdict: directionally correct, and incomplete in three ways. Two alternative explanations have to
+be ruled out before the causal claim is safe, and one addition would make the result airtight.</strong></p>
+<h3 id="32-where-it-is-right">3.2 Where It Is Right<a class="headerlink" href="#32-where-it-is-right" title="Permanent link">&para;</a></h3>
+<p>The mechanism is real, and Part 2's accounting supports it. At 3,000 output tokens/s the host does:</p>
+<ul>
+<li><strong>Tokenization</strong>: microseconds to low milliseconds per request, amortized over hundreds of output
+  tokens.</li>
+<li><strong>Scheduling</strong>: the Note 2 loop is tens of microseconds per step over a few hundred requests.</li>
+<li><strong>Transfers</strong>: ~100 KB/s, as computed above.</li>
+<li><strong>Sampling</strong>: increasingly on-device in modern engines.</li>
+</ul>
+<p>Total host work is a small fraction of a core. A NUMA remote access costs roughly 1.5–2× the latency
+and gives 30–50% less bandwidth than a local one — but <strong>a large penalty on a tiny quantity is still
+tiny.</strong> The expected effect size is well under 1% of end-to-end latency, which is below the noise
+floor of almost any serving benchmark.</p>
+<h3 id="33-where-it-is-incomplete">3.3 Where It Is Incomplete<a class="headerlink" href="#33-where-it-is-incomplete" title="Permanent link">&para;</a></h3>
+<p><strong>(a) It explains the performance null, not the resource-usage null.</strong> Pinning primarily changes
+<em>where</em> memory accesses land, not how much CPU is consumed. Flat CPU utilization is consistent with
+the hypothesis, but it is equally consistent with pinning having no effect on placement at all. The
+two are not distinguished by the data as collected.</p>
+<p><strong>(b) It assumes the host is off the critical path in every phase. It is not, during model
+loading.</strong> Loading is host-memory-heavy and DMA-heavy: weights are read into host buffers, copied
+into bounce buffers, and DMA'd across PCIe. NUMA locality between the source buffer, the bounce
+buffer, and the GPU's PCIe root complex genuinely matters there — this is the classic case where
+pinning helps. <strong>Model loading time was measured and was also flat</strong>, which is a <em>stronger</em> result
+than the hypothesis predicts and demands its own explanation. The likely one is that load time was
+dominated by fetching weights from storage or network rather than by the host-memory path — which is
+checkable, and which I did not check.</p>
+<p><strong>(c) It does not address the contention precondition.</strong> CPU pinning helps when the scheduler would
+otherwise migrate threads across sockets or co-schedule noisy neighbours. <strong>On a dedicated node with
+an otherwise idle host, pinning has nothing to fix, regardless of any LLM-specific reasoning.</strong> If
+the benchmark ran on dedicated nodes — which it almost certainly did — this alone is a sufficient
+explanation, and it is <em>not</em> a statement about LLM workloads at all. Offering the LLM-specific
+mechanism without acknowledging this simpler one is the weakest point in the argument, and an
+interviewer who works on cluster infrastructure will find it immediately.</p>
+<h3 id="34-alternative-explanations-that-must-be-excluded">3.4 Alternative Explanations That Must Be Excluded<a class="headerlink" href="#34-alternative-explanations-that-must-be-excluded" title="Permanent link">&para;</a></h3>
+<p>These are the ones that would invalidate the causal claim entirely, ordered by how likely they are:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">#</th>
+<th style="text-align: left;">Alternative</th>
+<th style="text-align: left;">Why it is plausible</th>
+<th style="text-align: left;">How to exclude it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>1</strong></td>
+<td style="text-align: left;"><strong>Pinning never took effect</strong></td>
+<td style="text-align: left;">In a confidential VM the guest pins to <em>virtual</em> CPUs. Whether vCPUs are stably mapped to physical cores is a hypervisor property the guest cannot observe or control, and many CVM configurations neither expose nor honour guest topology</td>
+<td style="text-align: left;">Inside the CVM: <code>lscpu</code>, <code>numactl -H</code>, <code>taskset -pc &lt;pid&gt;</code>. Confirm the pinned thread's actual core over time via <code>/proc/&lt;pid&gt;/task/*/stat</code> field 39</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>2</strong></td>
+<td style="text-align: left;"><strong>The VM was already confined to one NUMA node</strong></td>
+<td style="text-align: left;">If the CVM's vCPUs and memory were allocated within a single socket by machine shape or host allocator, "pinning on" and "pinning off" are the <em>same configuration</em> — there is no independent variable</td>
+<td style="text-align: left;"><code>numactl -H</code> node count inside the guest; if it reports 1 node, the experiment had no treatment</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>3</strong></td>
+<td style="text-align: left;"><strong>Saturation masking</strong></td>
+<td style="text-align: left;">If the GPU was saturated in every run, host-side differences are absorbed by queueing and invisible end to end</td>
+<td style="text-align: left;">Repeat at low offered load, where host overhead is a larger fraction; or instrument host-side components directly</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>4</strong></td>
+<td style="text-align: left;"><strong>Insufficient resolution</strong></td>
+<td style="text-align: left;">If run-to-run variance was ±5% and the true effect is ~0.5%, no experiment of that size could detect it</td>
+<td style="text-align: left;">Report a confidence interval. "No effect beyond ±2% at 95% confidence" is a far stronger claim than "no effect"</td>
+</tr>
+</tbody>
+</table>
+<p>Alternatives 1 and 2 are specific to confidential VMs and are, in my judgement, the most likely
+confounders — which is itself an interesting observation: <strong>confidential computing weakens the
+guest's ability to reason about physical placement, so guest-level placement tuning becomes harder
+to validate, not just less effective.</strong></p>
+<h3 id="35-the-one-addition-that-would-make-it-airtight-a-positive-control">3.5 The One Addition That Would Make It Airtight: A Positive Control<a class="headerlink" href="#35-the-one-addition-that-would-make-it-airtight-a-positive-control" title="Permanent link">&para;</a></h3>
+<p>If I could add one thing to the harness, it would be this, and it is the single most useful sentence
+in this note:</p>
+<blockquote>
+<p><strong>Run a workload on the same VMs that is <em>known</em> to be NUMA-sensitive, and show that pinning helps
+it.</strong></p>
+</blockquote>
+<p>A STREAM-style memory bandwidth benchmark, a multi-threaded compression job, or <code>sysbench memory</code>
+pinned versus unpinned. If pinning improves that by the expected 20–40% while doing nothing for LLM
+serving, the null result becomes a <strong>finding</strong>: the mechanism was demonstrably available and this
+workload demonstrably did not use it. Without a positive control, "no effect" is indistinguishable
+from "the knob was broken" — which is exactly alternatives 1 and 2 above.</p>
+<p>This is the difference between a null result and a negative result, and it is the thing I would say
+first if asked to defend it.</p>
+<h3 id="36-where-pinning-would-show-up">3.6 Where Pinning <em>Would</em> Show Up<a class="headerlink" href="#36-where-pinning-would-show-up" title="Permanent link">&para;</a></h3>
+<p>Naming the conditions under which the effect would appear is what demonstrates the mechanism is
+understood rather than merely asserted:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Condition</th>
+<th style="text-align: left;">Why host locality starts to matter</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Very high RPM with tiny prompts and outputs</strong></td>
+<td style="text-align: left;">Per-request host overhead becomes a large fraction of a short request</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Model loading</strong></td>
+<td style="text-align: left;">Large host-memory and DMA traffic — the classic NUMA-sensitive pattern</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Co-tenanted nodes</strong></td>
+<td style="text-align: left;">Pinning's actual job is isolation from noisy neighbours, not NUMA locality per se</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>CPU-offloaded KV cache</strong></td>
+<td style="text-align: left;">Now KV traffic crosses PCIe and host memory every step — the entire premise inverts</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Guided decoding / grammar-constrained output</strong></td>
+<td style="text-align: left;">Grammar compilation and mask construction are genuinely CPU-heavy per step</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Host-mediated multi-GPU communication</strong></td>
+<td style="text-align: left;">Without NVLink, collectives traverse host memory and PCIe</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Very long prompts with an expensive tokenizer</strong></td>
+<td style="text-align: left;">Tokenization stops being negligible</td>
+</tr>
+</tbody>
+</table>
+<p>Note that the second row is the one my own benchmark actually measured, which is why "the model
+loading result deserves its own investigation" is the honest conclusion rather than "pinning does
+nothing."</p>
+<div class="admonition quote">
+<p class="admonition-title">Say this out loud</p>
+<p>Confidential computing taxes exactly one path: host-to-device transfer, where bounce buffers plus
+AES-GCM sit between guest memory and the GPU. Compute inside the GPU is unaffected, because HBM
+is protected by isolation rather than by encrypting every access — so all the roofline reasoning
+still holds. In steady-state decode, host↔device traffic is a few hundred bytes per step, about
+100 KB/s, while the 16 GB weight read and the KV traffic never leave HBM — so decode is off the
+encrypted path by five orders of magnitude. The one large transfer is loading the weights, and
+that is where CC shows up: seconds to tens of seconds depending on the model. So my CPU-pinning
+null result is consistent with the mechanism — per-request host work is tiny, so NUMA locality
+never reaches the critical path — but I would not claim that without two checks I did not run:
+that pinning actually took effect on physical cores inside the CVM, and a positive control
+showing pinning helps a NUMA-sensitive workload on the same machines. Without those, "no effect"
+and "the knob was broken" look identical.</p>
+</div>
+<hr />
+<h2 id="common-follow-up-questions">Common Follow-Up Questions<a class="headerlink" href="#common-follow-up-questions" title="Permanent link">&para;</a></h2>
+<p><strong>1. Where does confidential computing overhead land in an inference pipeline?</strong>
+On the host↔device path, and essentially nowhere else. Three mechanisms: CPU memory encryption
+(2–8% on memory-bound host work, and LLM serving's host work is tiny), encrypted PCIe with bounce
+buffers (every transfer pays an extra copy plus AES-GCM), and one-time attestation at startup. GPU
+compute is unaffected because HBM is protected by isolation, not per-access encryption, so kernels
+run at full speed. Since steady-state decode moves only a few hundred bytes per step across PCIe,
+the only place the tax is visible is model loading, which is the one large transfer.</p>
+<p><strong>2. Defend your CPU pinning null result.</strong>
+The mechanism is that decode's critical path is entirely on-device: per step the host handles a few
+hundred bytes of token IDs plus scheduling, so a NUMA remote access penalty of 1.5–2× applies to a
+quantity too small to measure. But I would flag two things before claiming causation. First, on
+dedicated nodes with no CPU contention, pinning has nothing to fix regardless of workload — a
+simpler explanation that does not require any LLM-specific reasoning. Second, in a confidential VM
+the guest pins to virtual CPUs, and vCPU-to-physical mapping is a hypervisor property the guest
+cannot verify, so the treatment may never have been applied. The fix for both is a positive control:
+show pinning helps a NUMA-sensitive benchmark on the same VMs. Without it, a null result and a broken
+knob are indistinguishable.</p>
+<p><strong>3. Why is steady-state decode largely unaffected but model loading is not?</strong>
+Because they use the encrypted path completely differently. Model loading pushes the entire weight
+tensor across PCIe once — 16 GB for an 8B model, 141 GB for a 70B — and that path is where bounce
+buffers and AES-GCM live. Decode pushes token IDs: 128 bytes for a batch of 32, roughly 100 KB/s,
+while the 16 GB weight read and the KV traffic stay inside HBM where there is no per-access
+encryption. It is a ratio of about <span class="arithmatex">\(10^5\)</span>, which is why the same overhead is dominant in one phase
+and unmeasurable in the other.</p>
+<p><strong>4. How would you reduce confidential-computing overhead for a large model?</strong>
+Attack the one transfer that matters. Quantize the weights, which halves the bytes crossing the
+boundary and helps serving as well. Use fewer, larger transfers to amortize per-transfer setup.
+Cache weights node-locally so the fetch is not also on the path. And at the fleet level, keep pods
+warm — the real cost of expensive cold starts is that it discourages aggressive autoscaling, and
+utilization is the dominant term in cost per token, so CC's true bill shows up as reduced elasticity
+rather than as microseconds.</p>
+<p><strong>5. Does confidential computing change any of the roofline reasoning in these notes?</strong>
+No, and that is the useful part. HBM is protected by isolation rather than by encrypting each
+access, so bandwidth, FLOPs, KV cache arithmetic and batching behaviour are all unchanged. Every
+number in Notes 1–8 applies. What changes is the cost of <em>entering and leaving</em> the device, which
+affects startup, any host-offloaded KV cache, and host-mediated collectives — none of which are on
+the steady-state decode path in a normal single-node deployment.</p>
+<p><strong>6. What would you add to the benchmark harness if you ran it again?</strong>
+Four things, in order. A positive control for every host-side treatment, so a null result is
+attributable. Achieved batch size and queue depth per step, so configuration axes can be shown to
+have actually engaged (<a href="../02_batching/">Note 2 §5.1</a>). Confidence intervals rather than point
+estimates, so "no effect" becomes "no effect beyond ±2%." And a phase breakdown of model loading —
+storage fetch versus host copy versus H2D transfer — since that is the one metric confidential
+computing genuinely moves and I could not attribute it.</p>
+<p><strong>7. Would CPU pinning matter if you offloaded the KV cache to host memory?</strong>
+Yes, and this is the cleanest inversion of the argument. CPU KV offload puts KV traffic on exactly
+the path CC taxes and NUMA governs: gigabytes per second crossing PCIe and host memory every step,
+instead of a few hundred bytes. NUMA locality between the KV buffers and the GPU's root complex
+would become first-order, and the encrypted-transfer cost would move from startup-only to
+steady-state. It is the one configuration in which I would expect both my null result and my "CC is
+free in steady state" claim to reverse.</p>
+<p><strong>8. Is confidential computing worth its cost for LLM serving?</strong>
+For steady-state serving the performance cost is close to zero, so the question is really about
+cold-start latency and operational complexity rather than throughput. That reframing is the answer:
+budget for slower pod starts and less elastic autoscaling, quantize to shrink the one large
+transfer, and keep capacity warm. Given that inference over sensitive data is exactly the workload
+regulatory pressure targets, and that the steady-state tax is unmeasurable, the trade is usually
+favourable — but it should be argued on elasticity and cold starts, not on tokens per second.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

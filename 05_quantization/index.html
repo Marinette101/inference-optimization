@@ -1,0 +1,1865 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU">
+      
+      
+        <meta name="author" content="linghuanym">
+      
+      
+        <link rel="canonical" href="https://marinette101.github.io/inference-optimization/05_quantization/">
+      
+      
+        <link rel="prev" href="../04_diagnostic_playbook/">
+      
+      
+        <link rel="next" href="../06_attention_kernels/">
+      
+      
+        
+          <link rel="alternate" href="./" hreflang="en">
+        
+          <link rel="alternate" href="../zh/05_quantization/" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Note 5 - Quantization - What Each Kind Actually Buys - LLM Inference Performance & Cost Optimization</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/custom.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#note-5-quantization-what-each-kind-actually-buys" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="LLM Inference Performance &amp; Cost Optimization" class="md-header__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            LLM Inference Performance & Cost Optimization
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Note 5 - Quantization - What Each Kind Actually Buys
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh/05_quantization/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="LLM Inference Performance &amp; Cost Optimization" class="md-nav__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    LLM Inference Performance & Cost Optimization
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Problem Statement & Curriculum
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_prefill_vs_decode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 1 - Prefill vs Decode - Two Different Machines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_batching/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 2 - Batching - The Throughput/Latency Surface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_kv_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 3 - KV Cache - The Real Capacity Constraint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../04_diagnostic_playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 4 - The Diagnostic Playbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 5 - Quantization - What Each Kind Actually Buys
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 5 - Quantization - What Each Kind Actually Buys
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#part-1-the-grid" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 1: The Grid
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 1: The Grid">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-single-most-important-distinction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Single Most Important Distinction
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-2-the-arithmetic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 2: The Arithmetic
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 2: The Arithmetic">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-pure-decode-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 Pure Decode Steps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-the-regime-where-weight-only-loses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 The Regime Where Weight-Only Loses
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-blackwell-changes-the-int4-story" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 Blackwell Changes the INT4 Story
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-3-the-formats" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 3: The Formats
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-4-the-methods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 4: The Methods
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 4: The Methods">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41-weight-only-gptq-and-awq" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 Weight-Only: GPTQ and AWQ
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42-weight-activation-the-outlier-problem-and-smoothquant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 Weight + Activation: The Outlier Problem and SmoothQuant
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43-kv-cache-quantization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 KV Cache Quantization
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-5-evaluating-quality-honestly" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 5: Evaluating Quality Honestly
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 5: Evaluating Quality Honestly">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-perplexity-is-necessary-and-nowhere-near-sufficient" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 Perplexity Is Necessary and Nowhere Near Sufficient
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-the-evaluation-ladder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 The Evaluation Ladder
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-a-regression-checklist-worth-having-ready" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 A Regression Checklist Worth Having Ready
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-6-in-practice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 6: In Practice
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-follow-up-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common Follow-Up Questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../06_attention_kernels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 6 - Attention Kernels - FlashAttention and Online Softmax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../07_parallelism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 7 - Parallelism for Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../08_speculative_decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 8 - Speculative Decoding
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../09_confidential_computing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 9 - Confidential Computing Overhead
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../10_disaggregated_serving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 10 - Disaggregated Prefill/Decode Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../11_cost_modeling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 11 - Cost Modeling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../12_hands_on_lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 12 - The Hands-On Lab
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_numbers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix A - Numbers You Should Know Cold
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_interview_checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix B - Interview Readiness Checklist
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_reading_list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix C - Primary Source Reading List
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#part-1-the-grid" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 1: The Grid
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 1: The Grid">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-single-most-important-distinction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Single Most Important Distinction
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-2-the-arithmetic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 2: The Arithmetic
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 2: The Arithmetic">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-pure-decode-steps" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 Pure Decode Steps
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-the-regime-where-weight-only-loses" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 The Regime Where Weight-Only Loses
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-blackwell-changes-the-int4-story" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 Blackwell Changes the INT4 Story
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-3-the-formats" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 3: The Formats
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-4-the-methods" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 4: The Methods
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 4: The Methods">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41-weight-only-gptq-and-awq" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 Weight-Only: GPTQ and AWQ
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42-weight-activation-the-outlier-problem-and-smoothquant" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 Weight + Activation: The Outlier Problem and SmoothQuant
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43-kv-cache-quantization" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 KV Cache Quantization
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-5-evaluating-quality-honestly" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 5: Evaluating Quality Honestly
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 5: Evaluating Quality Honestly">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-perplexity-is-necessary-and-nowhere-near-sufficient" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 Perplexity Is Necessary and Nowhere Near Sufficient
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-the-evaluation-ladder" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 The Evaluation Ladder
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-a-regression-checklist-worth-having-ready" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 A Regression Checklist Worth Having Ready
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-6-in-practice" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 6: In Practice
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-follow-up-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common Follow-Up Questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="note-5-quantization-what-each-kind-actually-buys">Note 5: Quantization — What Each Kind Actually Buys<a class="headerlink" href="#note-5-quantization-what-each-kind-actually-buys" title="Permanent link">&para;</a></h1>
+<p>"Quantization makes the model faster" is true in the same way "the engine makes the car go" is
+true. The useful statement names <strong>which tensor was quantized</strong>, <strong>which resource that frees</strong>, and
+<strong>in which regime the win exists</strong> — because at least one common form of quantization makes serving
+<em>slower</em> in the regime most production servers actually run in.</p>
+<p>The organizing idea comes straight from <a href="../01_prefill_vs_decode/">Note 1</a>: decode is
+memory-bandwidth-bound, so <strong>for decode, quantization is a bandwidth optimization, not a FLOP
+optimization</strong>. Prefill is compute-bound, so for prefill it is the reverse — and only formats with
+native low-precision tensor-core support help there at all. Any quantization scheme can be placed
+correctly on that grid in about ten seconds.</p>
+<div class="admonition info">
+<p class="admonition-title">Provenance</p>
+<p>Format and kernel behaviour described for NVIDIA Hopper (H100/H200); Blackwell adds hardware
+block-scaled FP4 which changes the INT4 story materially, and those claims are flagged where
+they appear. Speedup arithmetic uses the Note 1 model; measured numbers vary ±30% with kernel,
+shape and version.</p>
+</div>
+<hr />
+<h2 id="part-1-the-grid">Part 1: The Grid<a class="headerlink" href="#part-1-the-grid" title="Permanent link">&para;</a></h2>
+<p>Three tensors can be quantized independently, and they free different resources:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">What is quantized</th>
+<th style="text-align: left;">Bytes it removes</th>
+<th style="text-align: center;">Helps prefill?</th>
+<th style="text-align: center;">Helps decode?</th>
+<th style="text-align: center;">Helps capacity?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Weights only</strong> (W4A16, W8A16)</td>
+<td style="text-align: left;">Weight traffic, per step</td>
+<td style="text-align: center;">✗ (adds dequant work)</td>
+<td style="text-align: center;">✓✓ at small batch</td>
+<td style="text-align: center;">✓ (weights shrink)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Weights + activations</strong> (W8A8 FP8/INT8)</td>
+<td style="text-align: left;">Weight traffic <strong>and</strong> FLOPs</td>
+<td style="text-align: center;">✓✓</td>
+<td style="text-align: center;">✓✓</td>
+<td style="text-align: center;">✓</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>KV cache</strong> (FP8/INT4 KV)</td>
+<td style="text-align: left;">KV traffic, per step per sequence</td>
+<td style="text-align: center;">✗</td>
+<td style="text-align: center;">✓✓ at long context</td>
+<td style="text-align: center;">✓✓ (2–4× concurrency)</td>
+</tr>
+</tbody>
+</table>
+<p>And the mapping to what a deployment is short of:</p>
+<pre class="mermaid"><code>flowchart TD
+    Q{"What is the deployment&lt;br&gt;short of?"}
+    Q --&gt;|"decode bandwidth&lt;br&gt;at small batch"| A["&lt;b&gt;Weight-only INT4&lt;/b&gt;&lt;br&gt;AWQ / GPTQ&lt;br&gt;up to ~4× less weight traffic"]
+    Q --&gt;|"decode bandwidth&lt;br&gt;and prefill FLOPs"| B["&lt;b&gt;FP8 W8A8&lt;/b&gt;&lt;br&gt;2× traffic, 2× FLOPs&lt;br&gt;&lt;i&gt;the default choice on Hopper+&lt;/i&gt;"]
+    Q --&gt;|"KV capacity or&lt;br&gt;long-context bandwidth"| C["&lt;b&gt;FP8 KV cache&lt;/b&gt;&lt;br&gt;2× concurrency&lt;br&gt;2× less KV traffic"]
+    Q --&gt;|"HBM capacity to&lt;br&gt;fit at all"| D["&lt;b&gt;Weight-only INT4&lt;/b&gt;&lt;br&gt;70B in 40 GB"]
+    B --&gt; E["Combine: FP8 W8A8 + FP8 KV&lt;br&gt;attacks both terms of the&lt;br&gt;decode step budget"]
+    C --&gt; E</code></pre>
+<h3 id="the-single-most-important-distinction">The Single Most Important Distinction<a class="headerlink" href="#the-single-most-important-distinction" title="Permanent link">&para;</a></h3>
+<p><strong>Weight-only quantization does not reduce FLOPs.</strong> The 4-bit weights are dequantized to fp16 inside
+the kernel and the matrix multiply executes at fp16 rate. You bought bandwidth and paid a little
+compute. <strong>FP8 W8A8 reduces both</strong>, because Hopper's tensor cores execute FP8 natively at 2× the
+bf16 rate. That one sentence pair explains every performance difference in this note.</p>
+<hr />
+<h2 id="part-2-the-arithmetic">Part 2: The Arithmetic<a class="headerlink" href="#part-2-the-arithmetic" title="Permanent link">&para;</a></h2>
+<h3 id="21-pure-decode-steps">2.1 Pure Decode Steps<a class="headerlink" href="#21-pure-decode-steps" title="Permanent link">&para;</a></h3>
+<p>Llama 3 8B on one H100, <span class="arithmatex">\(S = 2048\)</span>, KV left in bf16 (step time = bytes ÷ 3.35 TB/s):</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;"><span class="arithmatex">\(B\)</span></th>
+<th style="text-align: right;">bf16 (16.1 GB)</th>
+<th style="text-align: right;">FP8 W8A8 (8.0 GB)</th>
+<th style="text-align: right;">INT4 W4A16 (4.0 GB)</th>
+<th style="text-align: right;">INT4 speedup</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">4.87 ms</td>
+<td style="text-align: right;">2.48 ms</td>
+<td style="text-align: right;">1.28 ms</td>
+<td style="text-align: right;"><strong>3.8×</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">5.51 ms</td>
+<td style="text-align: right;">3.11 ms</td>
+<td style="text-align: right;">1.92 ms</td>
+<td style="text-align: right;">2.9×</td>
+</tr>
+<tr>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">7.36 ms</td>
+<td style="text-align: right;">4.96 ms</td>
+<td style="text-align: right;">3.76 ms</td>
+<td style="text-align: right;"><strong>2.0×</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">15.06 ms</td>
+<td style="text-align: right;">12.67 ms</td>
+<td style="text-align: right;">11.47 ms</td>
+<td style="text-align: right;"><strong>1.3×</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">202</td>
+<td style="text-align: right;">21.0 ms</td>
+<td style="text-align: right;">18.6 ms</td>
+<td style="text-align: right;">17.4 ms</td>
+<td style="text-align: right;">1.2×</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The speedup decays with batch size, and the reason is the KV cache.</strong> Weight-only quantization
+shrinks only the fixed term; the KV term grows linearly with <span class="arithmatex">\(B\)</span> and is untouched. By batch 128 the
+KV cache is two-thirds of the bytes, so shrinking the weights 4× buys 30%.</p>
+<p>This immediately implies the right combination. Add FP8 KV cache:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;"><span class="arithmatex">\(B\)</span></th>
+<th style="text-align: right;">bf16 weights + bf16 KV</th>
+<th style="text-align: right;">INT4 weights + <strong>FP8 KV</strong></th>
+<th style="text-align: right;">speedup</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">7.36 ms</td>
+<td style="text-align: right;">2.48 ms</td>
+<td style="text-align: right;"><strong>3.0×</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">15.06 ms</td>
+<td style="text-align: right;">6.34 ms</td>
+<td style="text-align: right;"><strong>2.4×</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Quantizing weights without quantizing the KV cache leaves most of the win on the table at
+production batch sizes.</strong> That is the practical takeaway, and it is one that a "quantization makes
+it faster" answer never reaches.</p>
+<h3 id="22-the-regime-where-weight-only-loses">2.2 The Regime Where Weight-Only Loses<a class="headerlink" href="#22-the-regime-where-weight-only-loses" title="Permanent link">&para;</a></h3>
+<p>Everything above assumed a step containing <em>only</em> decodes. In a loaded server with chunked prefill,
+<strong>most steps also contain prefill tokens</strong>, and the per-step token count is the token budget —
+2,048 or 8,192, not the decode batch size. That is far above the ridge point, so the step is
+<strong>compute-bound</strong>, and in the compute-bound regime:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Format</th>
+<th style="text-align: right;">Per-step compute for 2,048 tokens (8B)</th>
+<th style="text-align: left;">Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">bf16</td>
+<td style="text-align: right;">33 ms at peak, ~66 ms at 50% MFU</td>
+<td style="text-align: left;">Baseline fp16 tensor-core GEMM</td>
+</tr>
+<tr>
+<td style="text-align: left;">FP8 W8A8</td>
+<td style="text-align: right;"><strong>17 ms at peak</strong></td>
+<td style="text-align: left;">Native FP8 tensor cores, 2× rate</td>
+</tr>
+<tr>
+<td style="text-align: left;">INT4 W4A16</td>
+<td style="text-align: right;"><strong>50–83 ms</strong> (1.5–2.5× worse than bf16)</td>
+<td style="text-align: left;">Dequantize-in-kernel; no INT4 tensor-core path; Marlin-class kernels narrow but do not close the gap</td>
+</tr>
+</tbody>
+</table>
+<p>So the honest summary, which is more useful than a single number:</p>
+<blockquote>
+<p><strong>Weight-only INT4 is a latency optimization for small-batch, decode-dominated serving. On a
+saturated multi-tenant server with chunked prefill, it is frequently a throughput regression.</strong>
+FP8 W8A8 wins in both regimes and is the default on Hopper and later.</p>
+</blockquote>
+<div class="admonition warning">
+<p class="admonition-title">A nuance worth stating before you get caught on it</p>
+<p>The textbook roofline crossover — decode becomes compute-bound at ~295 tokens per pass in bf16,
+~74 for W4A16 — is derived for the <strong>weight GEMM in isolation</strong>. Once real KV traffic is
+included, a pure-decode step stays memory-bound well past those batch sizes, because KV bytes
+grow with <span class="arithmatex">\(B\)</span> while FLOPs grow at the same rate. The place W4A16 actually loses is not "large
+decode batch"; it is <strong>steps containing prefill</strong>. Saying that precisely is a much stronger
+answer than quoting the crossover number.</p>
+</div>
+<h3 id="23-blackwell-changes-the-int4-story">2.3 Blackwell Changes the INT4 Story<a class="headerlink" href="#23-blackwell-changes-the-int4-story" title="Permanent link">&para;</a></h3>
+<p>Hopper has no 4-bit tensor-core path, which is the entire reason W4A16 pays a compute penalty.
+Blackwell adds hardware support for block-scaled 4-bit formats (NVFP4/MXFP4), where the multiply
+executes at low precision rather than being dequantized first. On that hardware the "weight-only
+quantization does not reduce FLOPs" claim stops holding, and 4-bit becomes a W4A4-style win in both
+regimes. <strong>Flagging that this is hardware-generation-dependent is more valuable than any specific
+speedup number</strong>, since the published figures for these formats are still moving.</p>
+<hr />
+<h2 id="part-3-the-formats">Part 3: The Formats<a class="headerlink" href="#part-3-the-formats" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Format</th>
+<th style="text-align: right;">Bits</th>
+<th style="text-align: left;">Range/structure</th>
+<th style="text-align: left;">Where used</th>
+<th style="text-align: center;">Hopper tensor cores</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>FP8 E4M3</strong></td>
+<td style="text-align: right;">8</td>
+<td style="text-align: left;">±448, finer mantissa</td>
+<td style="text-align: left;">Weights, activations, KV</td>
+<td style="text-align: center;">✓ native, 2×</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>FP8 E5M2</strong></td>
+<td style="text-align: right;">8</td>
+<td style="text-align: left;">±57344, wider exponent</td>
+<td style="text-align: left;">Gradients; occasionally KV</td>
+<td style="text-align: center;">✓ native</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>INT8</strong></td>
+<td style="text-align: right;">8</td>
+<td style="text-align: left;">Uniform, needs good scales</td>
+<td style="text-align: left;">Weights + activations (SmoothQuant)</td>
+<td style="text-align: center;">✓ native, 2×</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>INT4 (group-wise)</strong></td>
+<td style="text-align: right;">4 + scales</td>
+<td style="text-align: left;">Group of 64/128 shares a scale</td>
+<td style="text-align: left;">Weights only (GPTQ/AWQ)</td>
+<td style="text-align: center;">✗ dequant to fp16</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>NF4</strong></td>
+<td style="text-align: right;">4</td>
+<td style="text-align: left;">Information-theoretically optimal for normal weights</td>
+<td style="text-align: left;">QLoRA fine-tuning</td>
+<td style="text-align: center;">✗ — poor serving throughput</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>MXFP4 / NVFP4</strong></td>
+<td style="text-align: right;">4 + block scale</td>
+<td style="text-align: left;">Hardware block scaling</td>
+<td style="text-align: left;">Blackwell+</td>
+<td style="text-align: center;">Blackwell only</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Scale granularity is where accuracy actually lives</strong>, and it is a better thing to discuss than bit
+width: per-tensor is cheapest and worst; per-channel (one scale per output channel) is the common
+compromise; per-group (one per 64–128 elements along the reduction axis) is what makes INT4 viable
+at all. Finer granularity costs a little memory and kernel complexity, and buys most of the accuracy
+back.</p>
+<hr />
+<h2 id="part-4-the-methods">Part 4: The Methods<a class="headerlink" href="#part-4-the-methods" title="Permanent link">&para;</a></h2>
+<h3 id="41-weight-only-gptq-and-awq">4.1 Weight-Only: GPTQ and AWQ<a class="headerlink" href="#41-weight-only-gptq-and-awq" title="Permanent link">&para;</a></h3>
+<p>Both solve "pick 4-bit weights that minimize output error," and differ in how:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: left;"><strong>GPTQ</strong></th>
+<th style="text-align: left;"><strong>AWQ</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Principle</td>
+<td style="text-align: left;">Layer-wise second-order error compensation (Hessian-based, from OBQ)</td>
+<td style="text-align: left;">Activation-aware per-channel scaling: protect the ~1% of channels with the largest activation magnitude</td>
+</tr>
+<tr>
+<td style="text-align: left;">Calibration</td>
+<td style="text-align: left;">~128 sequences; solves and updates remaining weights column by column</td>
+<td style="text-align: left;">~128 sequences; searches a per-channel scale, no weight updates</td>
+</tr>
+<tr>
+<td style="text-align: left;">Cost to produce</td>
+<td style="text-align: left;">Minutes to hours</td>
+<td style="text-align: left;">Minutes</td>
+</tr>
+<tr>
+<td style="text-align: left;">Typical accuracy</td>
+<td style="text-align: left;">Slightly better at 3-bit; comparable at 4-bit</td>
+<td style="text-align: left;">Comparable at 4-bit; more robust to calibration set</td>
+</tr>
+<tr>
+<td style="text-align: left;">Serving kernels</td>
+<td style="text-align: left;">GPTQ-Marlin (fast)</td>
+<td style="text-align: left;">AWQ-Marlin (fast)</td>
+</tr>
+</tbody>
+</table>
+<p>The insight both share, and the one worth stating: <strong>weight importance is determined by the
+activations that will multiply them, not by the weight magnitudes.</strong> A small weight in a channel
+that sees large activations matters more than a large weight in a dead channel. AWQ makes that
+explicit; GPTQ arrives at it through the Hessian, which is an activation second-moment in disguise.</p>
+<h3 id="42-weight-activation-the-outlier-problem-and-smoothquant">4.2 Weight + Activation: The Outlier Problem and SmoothQuant<a class="headerlink" href="#42-weight-activation-the-outlier-problem-and-smoothquant" title="Permanent link">&para;</a></h3>
+<p>Activations cannot simply be rounded to INT8: transformer activations contain systematic outlier
+channels, 10–100× larger than the median, concentrated in a few dimensions and persistent across
+tokens. A per-tensor scale sized for the outliers destroys resolution for everything else.</p>
+<p><strong>SmoothQuant</strong> migrates the difficulty from activations into weights, which tolerate it because
+they have no outliers:</p>
+<div class="arithmatex">\[
+Y = (X \, \text{diag}(s)^{-1}) \cdot (\text{diag}(s) \, W), \qquad s_j = \frac{\max|X_j|^{\alpha}}{\max|W_j|^{1-\alpha}}
+\]</div>
+<p>Mathematically an identity; numerically it flattens the activation dynamic range and mildly
+sharpens the weights', with <span class="arithmatex">\(\alpha \approx 0.5\)</span> balancing the two. FP8 largely sidesteps the whole
+problem — a floating-point format has an exponent, so it handles a wide dynamic range natively,
+which is why FP8 W8A8 is usually near-lossless out of the box while INT8 W8A8 needs SmoothQuant to
+get there.</p>
+<h3 id="43-kv-cache-quantization">4.3 KV Cache Quantization<a class="headerlink" href="#43-kv-cache-quantization" title="Permanent link">&para;</a></h3>
+<p>The one that directly attacks the term batching cannot amortize:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">KV dtype</th>
+<th style="text-align: right;">KV/token (8B)</th>
+<th style="text-align: right;">Concurrency at 8K</th>
+<th style="text-align: right;">Decode KV traffic</th>
+<th style="text-align: left;">Accuracy risk</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">bf16</td>
+<td style="text-align: right;">128 KiB</td>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">1×</td>
+<td style="text-align: left;">none</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>FP8 E4M3</strong></td>
+<td style="text-align: right;">64 KiB</td>
+<td style="text-align: right;">101</td>
+<td style="text-align: right;">0.5×</td>
+<td style="text-align: left;">small, grows with context</td>
+</tr>
+<tr>
+<td style="text-align: left;">INT4 grouped</td>
+<td style="text-align: right;">~36 KiB</td>
+<td style="text-align: right;">~180</td>
+<td style="text-align: right;">~0.28×</td>
+<td style="text-align: left;">significant at long context</td>
+</tr>
+</tbody>
+</table>
+<p>Two properties make KV quantization behave differently from weight quantization, and both are worth
+raising unprompted:</p>
+<ol>
+<li><strong>Errors accumulate over the sequence.</strong> A quantized key written at position 100 is read at every
+   subsequent decode step. Damage compounds with generation length in a way that weight
+   quantization's does not.</li>
+<li><strong>Keys are more sensitive than values.</strong> Keys go through a softmax, which amplifies small
+   perturbations near the top of the distribution; values are averaged, which attenuates noise.
+   Asymmetric schemes — finer scales or higher precision for K, coarser for V — exploit exactly this.</li>
+</ol>
+<p>The practical consequence: <strong>evaluate KV quantization at your p99 context length, not at 2K.</strong> A
+scheme that is lossless on short chat is often visibly degraded on 32K retrieval, and a 2K
+evaluation will not show it.</p>
+<hr />
+<h2 id="part-5-evaluating-quality-honestly">Part 5: Evaluating Quality Honestly<a class="headerlink" href="#part-5-evaluating-quality-honestly" title="Permanent link">&para;</a></h2>
+<h3 id="51-perplexity-is-necessary-and-nowhere-near-sufficient">5.1 Perplexity Is Necessary and Nowhere Near Sufficient<a class="headerlink" href="#51-perplexity-is-necessary-and-nowhere-near-sufficient" title="Permanent link">&para;</a></h3>
+<p>Perplexity on WikiText is the standard reported metric and it is a weak detector. It averages over
+a distribution dominated by easy, high-probability tokens, so a quantization that damages
+low-probability reasoning paths barely moves it. Regressions of several points on MMLU or GSM8K
+routinely accompany perplexity changes in the third decimal place.</p>
+<h3 id="52-the-evaluation-ladder">5.2 The Evaluation Ladder<a class="headerlink" href="#52-the-evaluation-ladder" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Tier</th>
+<th style="text-align: left;">Method</th>
+<th style="text-align: left;">Catches</th>
+<th style="text-align: left;">Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">0</td>
+<td style="text-align: left;">Perplexity</td>
+<td style="text-align: left;">Gross breakage — a broken scale, a bad kernel</td>
+<td style="text-align: left;">Minutes</td>
+</tr>
+<tr>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;"><strong>KL divergence vs. fp16 logits on held-out prompts</strong></td>
+<td style="text-align: left;">Distribution shift <em>before</em> it shows in any benchmark. The most sensitive cheap signal</td>
+<td style="text-align: left;">Minutes</td>
+</tr>
+<tr>
+<td style="text-align: left;">2</td>
+<td style="text-align: left;">Task suite: MMLU, GSM8K, HumanEval, IFEval</td>
+<td style="text-align: left;">Reasoning, code, instruction-following degradation</td>
+<td style="text-align: left;">Hours</td>
+</tr>
+<tr>
+<td style="text-align: left;">3</td>
+<td style="text-align: left;"><strong>Long-context: RULER / needle-in-a-haystack at your p99 length</strong></td>
+<td style="text-align: left;">KV-quantization damage, which tiers 0–2 miss entirely</td>
+<td style="text-align: left;">Hours</td>
+</tr>
+<tr>
+<td style="text-align: left;">4</td>
+<td style="text-align: left;">Production A/B with preference scoring</td>
+<td style="text-align: left;">What the other tiers cannot: whether users notice</td>
+<td style="text-align: left;">Days</td>
+</tr>
+</tbody>
+</table>
+<p>Tier 1 deserves emphasis because it is underused and cheap. Comparing the full output distribution
+against the fp16 reference on the same prompts detects changes long before an aggregate benchmark
+score moves, and it needs no labels.</p>
+<h3 id="53-a-regression-checklist-worth-having-ready">5.3 A Regression Checklist Worth Having Ready<a class="headerlink" href="#53-a-regression-checklist-worth-having-ready" title="Permanent link">&para;</a></h3>
+<ul>
+<li>Evaluate at the <strong>context lengths and sampling parameters you actually serve</strong>, not the defaults.</li>
+<li>Test the <strong>quantized checkpoint in the serving engine</strong>, not in the quantization library — the
+  kernel differs and so can the numerics.</li>
+<li>Include <strong>long-generation</strong> cases; some failures only manifest after a few hundred tokens.</li>
+<li>Watch <strong>format-following and refusal behaviour</strong>, which degrade earlier than raw accuracy and are
+  what users notice first.</li>
+<li>Track <strong>output length distribution</strong> — a quantized model that starts rambling costs money
+  regardless of whether it is "correct."</li>
+</ul>
+<hr />
+<h2 id="part-6-in-practice">Part 6: In Practice<a class="headerlink" href="#part-6-in-practice" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="c1"># FP8 W8A8 — on-the-fly weight quantization, no calibration needed for weights.</span>
+vllm<span class="w"> </span>serve<span class="w"> </span>meta-llama/Llama-3.1-8B-Instruct<span class="w"> </span>--quantization<span class="w"> </span>fp8
+
+<span class="c1"># Pre-quantized checkpoint (produced by llm-compressor), plus FP8 KV cache.</span>
+vllm<span class="w"> </span>serve<span class="w"> </span>neuralmagic/Meta-Llama-3.1-8B-Instruct-FP8<span class="w"> </span><span class="se">\</span>
+<span class="w">    </span>--kv-cache-dtype<span class="w"> </span>fp8
+
+<span class="c1"># Weight-only INT4 for small-batch, latency-sensitive serving.</span>
+vllm<span class="w"> </span>serve<span class="w"> </span>TheBloke/Llama-3-8B-AWQ<span class="w"> </span>--quantization<span class="w"> </span>awq_marlin
+
+<span class="c1"># Confirm what the engine actually chose — it may silently pick a different kernel.</span>
+curl<span class="w"> </span>-s<span class="w"> </span>localhost:8000/v1/models<span class="w"> </span><span class="p">|</span><span class="w"> </span>jq
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Concern</th>
+<th style="text-align: left;">File</th>
+<th style="text-align: left;">Symbol</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Quantization method registry</td>
+<td style="text-align: left;"><code>vllm/model_executor/layers/quantization/__init__.py</code></td>
+<td style="text-align: left;"><code>QUANTIZATION_METHODS</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">FP8 linear layers and scales</td>
+<td style="text-align: left;"><code>vllm/model_executor/layers/quantization/fp8.py</code></td>
+<td style="text-align: left;"><code>Fp8LinearMethod</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">INT4 serving kernels</td>
+<td style="text-align: left;"><code>vllm/model_executor/layers/quantization/gptq_marlin.py</code></td>
+<td style="text-align: left;"><code>GPTQMarlinLinearMethod</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Checkpoint-driven schemes</td>
+<td style="text-align: left;"><code>vllm/model_executor/layers/quantization/compressed_tensors/</code></td>
+<td style="text-align: left;"><code>CompressedTensorsConfig</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">KV cache dtype plumbing</td>
+<td style="text-align: left;"><code>vllm/config.py</code></td>
+<td style="text-align: left;"><code>CacheConfig.cache_dtype</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Producing quantized checkpoints</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;"><code>llm-compressor</code> (<code>GPTQModifier</code>, <code>SmoothQuantModifier</code>)</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition quote">
+<p class="admonition-title">Say this out loud</p>
+<p>For decode, quantization is a bandwidth optimization, not a FLOP optimization — decode reads all
+the weights to produce one token per sequence, so halving the weight bytes nearly halves the step
+time while the FLOPs were never the constraint. That is why weight-only INT4 gives ~3.8× at batch
+1 but only ~1.3× at batch 128: it shrinks the fixed weight term while the KV term, which grows
+with batch, is untouched — so the right pairing is weight quantization plus FP8 KV cache. FP8
+W8A8 is different in kind because Hopper executes FP8 natively: it halves the bytes <em>and</em> doubles
+the FLOPs, so it helps prefill too. Weight-only INT4 does the opposite to prefill — the weights
+are dequantized to fp16 inside the kernel — so on a loaded server where most steps contain
+prefill tokens, INT4 is often a throughput regression, not a win.</p>
+</div>
+<hr />
+<h2 id="common-follow-up-questions">Common Follow-Up Questions<a class="headerlink" href="#common-follow-up-questions" title="Permanent link">&para;</a></h2>
+<p><strong>1. Why is quantization a bandwidth win in decode rather than a FLOP win?</strong>
+Because decode reads every weight to produce one token per sequence, so the step time is
+bytes ÷ bandwidth, and the FLOPs are ~11% of what the chip could do at batch 32. Halving the weight
+bytes nearly halves the step time; halving the FLOPs would change nothing. The exception is FP8 on
+Hopper, where the tensor cores run FP8 at 2× the bf16 rate, so you get both — which is why FP8
+helps prefill and weight-only INT4 does not.</p>
+<p><strong>2. When does INT4 make serving slower?</strong>
+When the step is compute-bound, which on a loaded server means any step containing prefill tokens —
+and with chunked prefill that is most steps. The 4-bit weights are dequantized to fp16 inside the
+kernel and the GEMM runs at fp16 rate plus dequantization overhead, so a prefill-containing step is
+1.5–2.5× slower than bf16. INT4 is therefore right for small-batch, decode-dominated, latency-bound
+serving and often wrong for a saturated throughput-oriented deployment. On Blackwell, with hardware
+block-scaled FP4, this reverses again.</p>
+<p><strong>3. FP8 or INT8 for W8A8?</strong>
+FP8 on Hopper and later, essentially always. Both have 2× tensor-core throughput, but FP8 has an
+exponent field, so it absorbs the transformer activation outliers that force INT8 to use
+SmoothQuant and careful per-channel calibration. FP8 weight quantization is usually near-lossless
+with no calibration at all. INT8 remains relevant on hardware without FP8 support — Ampere and
+earlier, and some accelerators — where SmoothQuant is the standard route.</p>
+<p><strong>4. We quantized weights to INT4 and throughput barely moved. Why?</strong>
+Most likely the KV cache. At batch 128 and 2K context, KV is about two-thirds of the bytes read per
+step, so shrinking the weights 4× cuts total traffic by only ~30%. Quantize the KV cache to FP8 as
+well and the win returns. Second candidate: the steps are compute-bound because prefill tokens are
+in them, in which case INT4 is actively costing you. Third: the engine fell back to a slow kernel —
+check that a Marlin-class kernel was selected rather than a generic dequantize path.</p>
+<p><strong>5. How do you catch a quantization regression that benchmarks miss?</strong>
+KL divergence between the quantized and fp16 output distributions on held-out prompts, which moves
+long before any aggregate score does and needs no labels. Then evaluate at the context lengths you
+actually serve — KV-cache quantization degrades with context, so a 2K evaluation is blind to a 32K
+problem — and check format-following and refusal behaviour, which degrade before raw accuracy and
+are what users notice. Finally, test in the serving engine rather than the quantization library,
+because the kernels and numerics differ.</p>
+<p><strong>6. Why is the KV cache more delicate to quantize than the weights?</strong>
+Two reasons. Errors accumulate: a key quantized at position 100 is read at every subsequent decode
+step, so damage compounds with generation length, which weight error does not. And keys pass
+through a softmax that amplifies perturbations near the top of the distribution, whereas values are
+averaged and so attenuate noise — which is why asymmetric schemes give keys finer scales or higher
+precision than values.</p>
+<p><strong>7. Does quantization change the batch size at which decode becomes compute-bound?</strong>
+For W8A8 FP8, no: the bytes halve and the ridge point doubles because FP8 tensor cores are 2× faster,
+so the crossover stays at ~295 tokens per forward pass. For weight-only INT4 the ridge point is
+unchanged — the GEMM still runs at fp16 rate — while intensity quadruples, so the weight-GEMM
+crossover falls to ~74. In practice KV traffic keeps a pure-decode step memory-bound well past both
+numbers, so the crossover that actually matters is about whether the step contains prefill, not
+about the decode batch size.</p>
+<p><strong>8. Rank the quantization options for a fleet serving 70B with mixed chat and long-document
+traffic.</strong>
+FP8 W8A8 first: it is near-lossless, needs no calibration, helps both phases, and roughly halves
+weight memory, which may let you drop from TP=8 to TP=4 — a larger cost win than the speedup itself.
+FP8 KV cache second, because the long-document traffic is where KV dominates the step and where
+concurrency is capped; evaluate it on long-context tasks specifically. Weight-only INT4 last and
+probably not at all: this fleet is throughput-oriented with substantial prefill, which is precisely
+the regime where INT4 regresses.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

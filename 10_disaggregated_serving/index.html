@@ -1,0 +1,1711 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU">
+      
+      
+        <meta name="author" content="linghuanym">
+      
+      
+        <link rel="canonical" href="https://marinette101.github.io/inference-optimization/10_disaggregated_serving/">
+      
+      
+        <link rel="prev" href="../09_confidential_computing/">
+      
+      
+        <link rel="next" href="../11_cost_modeling/">
+      
+      
+        
+          <link rel="alternate" href="./" hreflang="en">
+        
+          <link rel="alternate" href="../zh/10_disaggregated_serving/" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Note 10 - Disaggregated Prefill/Decode Serving - LLM Inference Performance & Cost Optimization</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/custom.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#note-10-disaggregated-prefilldecode-serving" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="LLM Inference Performance &amp; Cost Optimization" class="md-header__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            LLM Inference Performance & Cost Optimization
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Note 10 - Disaggregated Prefill/Decode Serving
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh/10_disaggregated_serving/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="LLM Inference Performance &amp; Cost Optimization" class="md-nav__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    LLM Inference Performance & Cost Optimization
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Problem Statement & Curriculum
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_prefill_vs_decode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 1 - Prefill vs Decode - Two Different Machines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_batching/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 2 - Batching - The Throughput/Latency Surface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_kv_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 3 - KV Cache - The Real Capacity Constraint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../04_diagnostic_playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 4 - The Diagnostic Playbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../05_quantization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 5 - Quantization - What Each Kind Actually Buys
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../06_attention_kernels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 6 - Attention Kernels - FlashAttention and Online Softmax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../07_parallelism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 7 - Parallelism for Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../08_speculative_decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 8 - Speculative Decoding
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../09_confidential_computing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 9 - Confidential Computing Overhead
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 10 - Disaggregated Prefill/Decode Serving
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 10 - Disaggregated Prefill/Decode Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#part-1-why-it-follows-from-note-1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 1: Why It Follows From Note 1
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-2-the-kv-transfer-cost" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 2: The KV Transfer Cost
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 2: The KV Transfer Cost">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-how-much-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 How Much Data
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-how-long-it-takes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 How Long It Takes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-layer-wise-overlap-and-the-condition-for-it-to-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 Layer-Wise Overlap, and the Condition for It to Work
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-3-the-pd-ratio" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 3: The P:D Ratio
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 3: The P:D Ratio">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-deriving-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 Deriving It
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-it-spans-two-orders-of-magnitude" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 It Spans Two Orders of Magnitude
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-4-what-disaggregation-costs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 4: What Disaggregation Costs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-5-when-chunked-prefill-is-the-better-answer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 5: When Chunked Prefill Is the Better Answer
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-6-implementations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 6: Implementations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-follow-up-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common Follow-Up Questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../11_cost_modeling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 11 - Cost Modeling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../12_hands_on_lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 12 - The Hands-On Lab
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_numbers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix A - Numbers You Should Know Cold
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_interview_checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix B - Interview Readiness Checklist
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_reading_list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix C - Primary Source Reading List
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#part-1-why-it-follows-from-note-1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 1: Why It Follows From Note 1
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-2-the-kv-transfer-cost" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 2: The KV Transfer Cost
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 2: The KV Transfer Cost">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-how-much-data" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 How Much Data
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-how-long-it-takes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 How Long It Takes
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-layer-wise-overlap-and-the-condition-for-it-to-work" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 Layer-Wise Overlap, and the Condition for It to Work
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-3-the-pd-ratio" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 3: The P:D Ratio
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 3: The P:D Ratio">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-deriving-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 Deriving It
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-it-spans-two-orders-of-magnitude" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 It Spans Two Orders of Magnitude
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-4-what-disaggregation-costs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 4: What Disaggregation Costs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-5-when-chunked-prefill-is-the-better-answer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 5: When Chunked Prefill Is the Better Answer
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-6-implementations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 6: Implementations
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-follow-up-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common Follow-Up Questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="note-10-disaggregated-prefilldecode-serving">Note 10: Disaggregated Prefill/Decode Serving<a class="headerlink" href="#note-10-disaggregated-prefilldecode-serving" title="Permanent link">&para;</a></h1>
+<p>If prefill and decode are two different machines (<a href="../01_prefill_vs_decode/">Note 1</a>), the obvious
+question is why they run on the same one. Disaggregated serving answers "they should not": prefill
+runs on one pool, decode on another, and the KV cache is shipped between them.</p>
+<p>The argument is clean and the implementation is not. This note derives <strong>why disaggregation follows
+from Note 1</strong>, computes <strong>the KV transfer cost and the condition under which it can be hidden</strong>,
+derives <strong>the P:D ratio and shows it spans two orders of magnitude across traffic types</strong>, and —
+most importantly — states <strong>when chunked prefill in a single pool is the better answer</strong>, which is
+more often than the literature's headline numbers suggest.</p>
+<div class="admonition info">
+<p class="admonition-title">Provenance</p>
+<p>Mechanism follows vLLM's <code>KVConnector</code> interface (v0.9–v0.10) and the DistServe / Splitwise /
+Mooncake line of work. Speedup figures from those papers are measured against
+<em>non-chunked-prefill</em> baselines; the gain over a well-tuned chunked-prefill single pool is
+substantially smaller, and Part 5 says so explicitly.</p>
+</div>
+<hr />
+<h2 id="part-1-why-it-follows-from-note-1">Part 1: Why It Follows From Note 1<a class="headerlink" href="#part-1-why-it-follows-from-note-1" title="Permanent link">&para;</a></h2>
+<p>Co-locating the phases forces a single configuration onto two workloads with opposite requirements:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: left;">Prefill wants</th>
+<th style="text-align: left;">Decode wants</th>
+<th style="text-align: left;">Co-located compromise</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Bottleneck</td>
+<td style="text-align: left;">FLOPs</td>
+<td style="text-align: left;">HBM bandwidth</td>
+<td style="text-align: left;">Neither optimized</td>
+</tr>
+<tr>
+<td style="text-align: left;">Ideal hardware</td>
+<td style="text-align: left;">Highest $/PFLOP</td>
+<td style="text-align: left;">Highest $/(TB/s) and $/GB</td>
+<td style="text-align: left;">One SKU for both</td>
+</tr>
+<tr>
+<td style="text-align: left;">Ideal batch</td>
+<td style="text-align: left;">Small — already compute-bound</td>
+<td style="text-align: left;">Large — amortize weights</td>
+<td style="text-align: left;">A single <code>max_num_seqs</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Ideal parallelism</td>
+<td style="text-align: left;">TP for latency; PP acceptable</td>
+<td style="text-align: left;">TP for bandwidth</td>
+<td style="text-align: left;">One TP degree</td>
+</tr>
+<tr>
+<td style="text-align: left;">Scaling driver</td>
+<td style="text-align: left;">Input token rate</td>
+<td style="text-align: left;">Output token rate</td>
+<td style="text-align: left;">One replica count</td>
+</tr>
+<tr>
+<td style="text-align: left;">SLO</td>
+<td style="text-align: left;">TTFT</td>
+<td style="text-align: left;">ITL</td>
+<td style="text-align: left;">One scheduler balancing both</td>
+</tr>
+</tbody>
+</table>
+<p>Every row is a forced compromise. Disaggregation removes all six at once, and that is the entire
+argument:</p>
+<pre class="mermaid"><code>flowchart LR
+    REQ["Request"] --&gt; R["Router&lt;br&gt;&lt;i&gt;revision-aware,&lt;br&gt;prefix-cache-aware&lt;/i&gt;"]
+    R --&gt; P["&lt;b&gt;Prefill pool&lt;/b&gt;&lt;br&gt;compute-dense SKU&lt;br&gt;TP tuned for TTFT&lt;br&gt;small batches&lt;br&gt;scales with &lt;b&gt;input&lt;/b&gt; token rate"]
+    P --&gt;|"&lt;b&gt;KV cache transfer&lt;/b&gt;&lt;br&gt;2.68 GB for 8K on a 70B"| D["&lt;b&gt;Decode pool&lt;/b&gt;&lt;br&gt;bandwidth/capacity-dense SKU&lt;br&gt;large batches&lt;br&gt;scales with &lt;b&gt;output&lt;/b&gt; token rate"]
+    D --&gt; OUT["Stream to client"]</code></pre>
+<p>Note especially that <strong>head-of-line blocking disappears by construction</strong> — a decode pool never
+contains a prefill — rather than being mitigated by chunking. That is a qualitative difference, and
+it is the strongest technical claim in favour of disaggregation.</p>
+<hr />
+<h2 id="part-2-the-kv-transfer-cost">Part 2: The KV Transfer Cost<a class="headerlink" href="#part-2-the-kv-transfer-cost" title="Permanent link">&para;</a></h2>
+<h3 id="21-how-much-data">2.1 How Much Data<a class="headerlink" href="#21-how-much-data" title="Permanent link">&para;</a></h3>
+<p>Prefill produces the whole KV cache for the prompt, and all of it must reach the decode instance:</p>
+<div class="arithmatex">\[
+\text{transfer bytes} = \text{KV}_{\text{tok}} \times S_{\text{in}}
+\]</div>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Model</th>
+<th style="text-align: right;">2K prompt</th>
+<th style="text-align: right;">8K prompt</th>
+<th style="text-align: right;">32K prompt</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Llama 3 8B</td>
+<td style="text-align: right;">256 MiB</td>
+<td style="text-align: right;">1.0 GiB</td>
+<td style="text-align: right;">4.0 GiB</td>
+</tr>
+<tr>
+<td style="text-align: left;">Llama 3 70B</td>
+<td style="text-align: right;">640 MiB</td>
+<td style="text-align: right;"><strong>2.5 GiB</strong></td>
+<td style="text-align: right;">10 GiB</td>
+</tr>
+<tr>
+<td style="text-align: left;">DeepSeek-V3 (MLA)</td>
+<td style="text-align: right;">137 MiB</td>
+<td style="text-align: right;">550 MiB</td>
+<td style="text-align: right;">2.2 GiB</td>
+</tr>
+</tbody>
+</table>
+<p>The MLA row is worth pausing on: <strong>MLA reduces KV transfer by the same ~57× it reduces KV storage</strong>,
+which makes disaggregation dramatically cheaper for MLA models. Architecture and serving topology
+are not independent choices.</p>
+<h3 id="22-how-long-it-takes">2.2 How Long It Takes<a class="headerlink" href="#22-how-long-it-takes" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Fabric</th>
+<th style="text-align: right;">Effective bandwidth</th>
+<th style="text-align: right;">2.5 GiB (70B, 8K)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">NVLink (same node)</td>
+<td style="text-align: right;">~450 GB/s</td>
+<td style="text-align: right;"><strong>6 ms</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">800 Gbps IB / RoCE</td>
+<td style="text-align: right;">~100 GB/s</td>
+<td style="text-align: right;">27 ms</td>
+</tr>
+<tr>
+<td style="text-align: left;">400 Gbps IB / RoCE</td>
+<td style="text-align: right;">~50 GB/s</td>
+<td style="text-align: right;"><strong>54 ms</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">100 GbE</td>
+<td style="text-align: right;">~12 GB/s</td>
+<td style="text-align: right;">224 ms</td>
+</tr>
+<tr>
+<td style="text-align: left;">25 GbE</td>
+<td style="text-align: right;">~3 GB/s</td>
+<td style="text-align: right;"><strong>895 ms</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Against a TTFT budget where the prefill itself costs ~292 ms (8K on 70B at 8×H100, 50% MFU), a
+54 ms transfer is an 18% regression — tolerable but not free — and 895 ms over 25 GbE is fatal.
+<strong>Disaggregation is a fabric-dependent architecture</strong>, and "what is the interconnect between the
+pools?" is the first question to ask about any proposal to adopt it.</p>
+<h3 id="23-layer-wise-overlap-and-the-condition-for-it-to-work">2.3 Layer-Wise Overlap, and the Condition for It to Work<a class="headerlink" href="#23-layer-wise-overlap-and-the-condition-for-it-to-work" title="Permanent link">&para;</a></h3>
+<p>The transfer does not have to happen after prefill. KV for layer <span class="arithmatex">\(\ell\)</span> is final as soon as layer
+<span class="arithmatex">\(\ell\)</span> is computed, so it can be sent while layers <span class="arithmatex">\(\ell{+}1 \dots N\)</span> are still running. With 80
+layers, only the last layer's KV is exposed.</p>
+<p>The condition for full hiding is transfer time &lt; compute time. Writing both out, <strong>the prompt length
+cancels</strong>:</p>
+<div class="arithmatex">\[
+R = \frac{T_{\text{transfer}}}{T_{\text{prefill}}}
+= \frac{\text{KV}_{\text{tok}} \cdot S / \beta_{\text{net}}}{2PS / \pi_{\text{eff}}}
+= \frac{\text{KV}_{\text{tok}} \cdot \pi_{\text{eff}}}{2P \cdot \beta_{\text{net}}}
+\]</div>
+<p><span class="arithmatex">\(R &lt; 1\)</span> means the transfer hides completely behind compute, for prompts of <em>any</em> length.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Setup</th>
+<th style="text-align: right;"><span class="arithmatex">\(\text{KV}_{\text{tok}}\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(\pi_{\text{eff}}\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(\beta_{\text{net}}\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(R\)</span></th>
+<th style="text-align: left;">Hideable?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">70B, 8×H100, 400G IB</td>
+<td style="text-align: right;">320 KiB</td>
+<td style="text-align: right;">3.96 PFLOP/s</td>
+<td style="text-align: right;">50 GB/s</td>
+<td style="text-align: right;"><strong>0.18</strong></td>
+<td style="text-align: left;">✓ comfortably</td>
+</tr>
+<tr>
+<td style="text-align: left;">8B, 1×H100, 400G IB</td>
+<td style="text-align: right;">128 KiB</td>
+<td style="text-align: right;">0.49 PFLOP/s</td>
+<td style="text-align: right;">50 GB/s</td>
+<td style="text-align: right;"><strong>0.08</strong></td>
+<td style="text-align: left;">✓</td>
+</tr>
+<tr>
+<td style="text-align: left;">70B, 8×H100, 25 GbE</td>
+<td style="text-align: right;">320 KiB</td>
+<td style="text-align: right;">3.96 PFLOP/s</td>
+<td style="text-align: right;">3 GB/s</td>
+<td style="text-align: right;"><strong>3.06</strong></td>
+<td style="text-align: left;">✗ transfer dominates</td>
+</tr>
+<tr>
+<td style="text-align: left;">70B, 8×H100, NVLink</td>
+<td style="text-align: right;">320 KiB</td>
+<td style="text-align: right;">3.96 PFLOP/s</td>
+<td style="text-align: right;">450 GB/s</td>
+<td style="text-align: right;">0.02</td>
+<td style="text-align: left;">✓ trivially</td>
+</tr>
+</tbody>
+</table>
+<p>That <span class="arithmatex">\(R\)</span> is independent of prompt length is a genuinely useful result: <strong>you can decide whether
+disaggregation is viable on a given fabric from model dimensions and hardware alone, without knowing
+the traffic.</strong> It is the calculation to do before any of the operational work.</p>
+<p>The second-order costs that layer-wise overlap does not remove: the receiving side must have KV
+blocks allocated before the transfer starts (so decode-pool capacity gates prefill admission), and
+the last layer plus handshake is exposed. Budget 5–15 ms of unavoidable overhead on a good fabric.</p>
+<hr />
+<h2 id="part-3-the-pd-ratio">Part 3: The P:D Ratio<a class="headerlink" href="#part-3-the-pd-ratio" title="Permanent link">&para;</a></h2>
+<h3 id="31-deriving-it">3.1 Deriving It<a class="headerlink" href="#31-deriving-it" title="Permanent link">&para;</a></h3>
+<p>Each pool has a characteristic throughput in its own currency:</p>
+<div class="arithmatex">\[
+\text{prefill pool: } \frac{\pi_{\text{eff}}}{2P} \ \text{input tokens/s}
+\qquad
+\text{decode pool: } \frac{B}{T_{\text{step}}} \ \text{output tokens/s}
+\]</div>
+<p>For 70B on 8×H100 at 50% MFU: prefill ≈ <strong>28,000 input tok/s</strong> per instance. Decode at <span class="arithmatex">\(B = 128\)</span>,
+8K context: 60.6 GB per GPU per step ÷ 2.345 TB/s (70% MBU) ≈ 25.8 ms → <strong>4,950 output tok/s</strong> per instance.</p>
+<p>With traffic whose input:output token ratio is <span class="arithmatex">\(r = S_{\text{in}} / N_{\text{out}}\)</span>:</p>
+<div class="arithmatex">\[
+\frac{P}{D} = r \times \frac{4{,}950}{28{,}000} = 0.18\,r
+\]</div>
+<h3 id="32-it-spans-two-orders-of-magnitude">3.2 It Spans Two Orders of Magnitude<a class="headerlink" href="#32-it-spans-two-orders-of-magnitude" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Workload</th>
+<th style="text-align: right;"><span class="arithmatex">\(S_{\text{in}}\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(N_{\text{out}}\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(r\)</span></th>
+<th style="text-align: left;"><strong>P : D</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Chat</td>
+<td style="text-align: right;">1,000</td>
+<td style="text-align: right;">500</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: left;"><strong>1 : 3</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">Agent / tool-calling</td>
+<td style="text-align: right;">4,000</td>
+<td style="text-align: right;">200</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: left;"><strong>7 : 2</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">RAG question answering</td>
+<td style="text-align: right;">8,000</td>
+<td style="text-align: right;">200</td>
+<td style="text-align: right;">40</td>
+<td style="text-align: left;"><strong>7 : 1</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">Document summarization</td>
+<td style="text-align: right;">30,000</td>
+<td style="text-align: right;">300</td>
+<td style="text-align: right;">100</td>
+<td style="text-align: left;"><strong>18 : 1</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">Creative generation</td>
+<td style="text-align: right;">200</td>
+<td style="text-align: right;">2,000</td>
+<td style="text-align: right;">0.1</td>
+<td style="text-align: left;"><strong>1 : 57</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>A factor of 1,000 between the extremes.</strong> No single co-located configuration can be right for more
+than one of these, and the ratio also shifts through the day as traffic mix changes. <em>This</em> is the
+strongest practical argument for disaggregation — not raw speed, but the ability to track a moving
+optimum by scaling two pools independently. It is also exactly the requirement that motivates
+<code>DisaggregatedSet</code>-style orchestration, where two differently-shaped groups scale independently but
+must roll together.</p>
+<hr />
+<h2 id="part-4-what-disaggregation-costs">Part 4: What Disaggregation Costs<a class="headerlink" href="#part-4-what-disaggregation-costs" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Cost</th>
+<th style="text-align: left;">Detail</th>
+<th style="text-align: left;">Mitigation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>KV transfer</strong></td>
+<td style="text-align: left;">2.68 GB per 8K request on a 70B; 54 ms on 400G IB</td>
+<td style="text-align: left;">Layer-wise overlap; MLA/GQA; FP8 KV</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Fabric requirement</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\(R &lt; 1\)</span> demands RDMA-class networking</td>
+<td style="text-align: left;">Compute <span class="arithmatex">\(R\)</span> before committing</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Version coupling</strong></td>
+<td style="text-align: left;">Prefill and decode must agree on model revision, KV layout, quantization. Rolling one alone is a <strong>correctness bug</strong>, not a performance one</td>
+<td style="text-align: left;">Revision-aware routing; coordinated rollout</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Routing complexity</strong></td>
+<td style="text-align: left;">The router must pair P and D, respect revisions, and preserve prefix-cache locality</td>
+<td style="text-align: left;">llm-d, Dynamo, Mooncake-style routers</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Prefix caching gets harder</strong></td>
+<td style="text-align: left;">Cached prefixes live in the prefill pool; hits depend on routing the same prefix to the same instance</td>
+<td style="text-align: left;">Prefix-aware routing; a shared KV store (LMCache)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Two fleets to operate</strong></td>
+<td style="text-align: left;">Separate scaling, monitoring, capacity planning, failure domains</td>
+<td style="text-align: left;">Higher operational floor</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Decode capacity gates prefill</strong></td>
+<td style="text-align: left;">Blocks must be allocated on the receiver before transfer</td>
+<td style="text-align: left;">Backpressure from D to P</td>
+</tr>
+</tbody>
+</table>
+<p>The version-coupling row is the one that promotes this from a performance topic to a correctness
+one, and it is worth saying explicitly: <strong>a prefill server hands a KV cache to a decode server, and
+the two must agree on layout, quantization and model revision. Rolling one without the other
+produces wrong output, not slow output.</strong> That is why the orchestration answer is a coordinated,
+revision-aware rollout of two coupled groups rather than two independent Deployments.</p>
+<hr />
+<h2 id="part-5-when-chunked-prefill-is-the-better-answer">Part 5: When Chunked Prefill Is the Better Answer<a class="headerlink" href="#part-5-when-chunked-prefill-is-the-better-answer" title="Permanent link">&para;</a></h2>
+<p>The honest comparison, which the papers' headline numbers do not make:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: left;">Chunked prefill, one pool</th>
+<th style="text-align: left;">Disaggregation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Eliminates HOL blocking</td>
+<td style="text-align: left;">Mostly — bounded ITL bumps</td>
+<td style="text-align: left;"><strong>Completely — by construction</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">Independent P:D scaling</td>
+<td style="text-align: left;">✗</td>
+<td style="text-align: left;"><strong>✓ — the real win</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">Heterogeneous hardware per phase</td>
+<td style="text-align: left;">✗</td>
+<td style="text-align: left;">✓</td>
+</tr>
+<tr>
+<td style="text-align: left;">KV transfer cost</td>
+<td style="text-align: left;"><strong>none</strong></td>
+<td style="text-align: left;">6–54 ms, or fatal on a slow fabric</td>
+</tr>
+<tr>
+<td style="text-align: left;">Prefix caching</td>
+<td style="text-align: left;">Straightforward</td>
+<td style="text-align: left;">Requires prefix-aware routing</td>
+</tr>
+<tr>
+<td style="text-align: left;">Operational complexity</td>
+<td style="text-align: left;"><strong>One fleet</strong></td>
+<td style="text-align: left;">Two coupled fleets + router</td>
+</tr>
+<tr>
+<td style="text-align: left;">Correctness risk from rollout</td>
+<td style="text-align: left;">None</td>
+<td style="text-align: left;">Version coupling</td>
+</tr>
+<tr>
+<td style="text-align: left;">Deployment size where it pays</td>
+<td style="text-align: left;">Any</td>
+<td style="text-align: left;"><strong>Large</strong></td>
+</tr>
+</tbody>
+</table>
+<p>DistServe and Splitwise report large goodput gains — up to ~4× in DistServe's case — but those are
+against baselines <em>without</em> chunked prefill, where a single long prefill blocks the whole decode
+batch. Against a well-tuned single pool with chunked prefill, the realistic gain is more like
+<strong>1.2–1.5×</strong>, and it comes mostly from independent scaling and hardware specialization rather than
+from removing HOL blocking.</p>
+<p>So the decision rule:</p>
+<pre class="mermaid"><code>flowchart TD
+    A["Considering disaggregation"] --&gt; B{"Is chunked prefill&lt;br&gt;already tuned?"}
+    B --&gt;|no| B1["&lt;b&gt;Do that first.&lt;/b&gt;&lt;br&gt;Most of the ITL win,&lt;br&gt;zero infrastructure cost"]
+    B --&gt;|yes| C{"Compute R = KV_tok·π/(2P·β_net)&lt;br&gt;Is R &amp;lt; 1?"}
+    C --&gt;|no| C1["&lt;b&gt;Fabric is too slow.&lt;/b&gt;&lt;br&gt;Fix the network or stop"]
+    C --&gt;|yes| D{"Is the P:D ratio&lt;br&gt;far from 1, or shifting?"}
+    D --&gt;|no| D1["&lt;b&gt;Little to gain.&lt;/b&gt;&lt;br&gt;Complexity is not repaid"]
+    D --&gt;|yes| E{"Enough scale for&lt;br&gt;two pools to be&lt;br&gt;independently useful?"}
+    E --&gt;|no| E1["&lt;b&gt;Too small.&lt;/b&gt;&lt;br&gt;Fixed overhead dominates"]
+    E --&gt;|yes| F["&lt;b&gt;Disaggregate.&lt;/b&gt;&lt;br&gt;Budget for revision-aware routing&lt;br&gt;and coordinated rollout"]</code></pre>
+<p><strong>"Have you tuned chunked prefill first?" is the right first question</strong>, and being the person who
+asks it — rather than the person who proposes the fashionable architecture — is the better signal.</p>
+<hr />
+<h2 id="part-6-implementations">Part 6: Implementations<a class="headerlink" href="#part-6-implementations" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Layer</th>
+<th style="text-align: left;">Options</th>
+<th style="text-align: left;">Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">KV transfer in vLLM</td>
+<td style="text-align: left;"><code>KVConnectorBase_V1</code> implementations</td>
+<td style="text-align: left;"><code>vllm/distributed/kv_transfer/</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">RDMA transport</td>
+<td style="text-align: left;">NIXL</td>
+<td style="text-align: left;">The current default for high-performance P→D</td>
+</tr>
+<tr>
+<td style="text-align: left;">KV store / offload</td>
+<td style="text-align: left;">LMCache</td>
+<td style="text-align: left;">Adds cross-instance and CPU/disk tiers</td>
+</tr>
+<tr>
+<td style="text-align: left;">Full stack</td>
+<td style="text-align: left;">llm-d, NVIDIA Dynamo, Mooncake</td>
+<td style="text-align: left;">Router + P/D pools + KV store</td>
+</tr>
+<tr>
+<td style="text-align: left;">Orchestration</td>
+<td style="text-align: left;">LeaderWorkerSet + DisaggregatedSet</td>
+<td style="text-align: left;">Two differently-shaped, version-coupled groups</td>
+</tr>
+</tbody>
+</table>
+<div class="highlight"><pre><span></span><code><span class="c1"># Prefill instance</span>
+vllm<span class="w"> </span>serve<span class="w"> </span>meta-llama/Llama-3.1-70B-Instruct<span class="w"> </span>--port<span class="w"> </span><span class="m">8100</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--tensor-parallel-size<span class="w"> </span><span class="m">8</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--kv-transfer-config<span class="w"> </span><span class="s1">&#39;{&quot;kv_connector&quot;:&quot;NixlConnector&quot;,&quot;kv_role&quot;:&quot;kv_producer&quot;}&#39;</span>
+
+<span class="c1"># Decode instance</span>
+vllm<span class="w"> </span>serve<span class="w"> </span>meta-llama/Llama-3.1-70B-Instruct<span class="w"> </span>--port<span class="w"> </span><span class="m">8200</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--tensor-parallel-size<span class="w"> </span><span class="m">8</span><span class="w"> </span>--max-num-seqs<span class="w"> </span><span class="m">256</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--kv-transfer-config<span class="w"> </span><span class="s1">&#39;{&quot;kv_connector&quot;:&quot;NixlConnector&quot;,&quot;kv_role&quot;:&quot;kv_consumer&quot;}&#39;</span>
+</code></pre></div>
+<p>The orchestration requirement — two groups of differing shape, scaled independently but rolled
+together, with revision-aware routing so a request's prefill and decode land on the same revision —
+is precisely what <code>DisaggregatedSet</code> was designed to express, and it is why it creates one
+LeaderWorkerSet per role per revision rather than reusing a single rollout mechanism. That is the
+direct bridge from these notes to my LWS notes.</p>
+<div class="admonition quote">
+<p class="admonition-title">Say this out loud</p>
+<p>Disaggregation follows directly from prefill and decode being bound by different resources: one
+pool sized for FLOPs and TTFT, one for bandwidth and ITL, each with its own batch size,
+parallelism, hardware and replica count — and head-of-line blocking disappears by construction
+because a decode pool never contains a prefill. The cost is shipping the KV cache: 2.68 GB for an
+8K prompt on a 70B, which is 54 ms on 400 Gbps InfiniBand. That can be hidden by transferring
+layer by layer as prefill computes, and the condition is <span class="arithmatex">\(R = \text{KV}_{\text{tok}} \pi / (2P
+\beta_{\text{net}}) &lt; 1\)</span>, which is 0.18 for that setup and — usefully — independent of prompt
+length. The real payoff is independent scaling: the optimal prefill-to-decode ratio is about 1:3
+for chat and 18:1 for summarization, a factor of a thousand that no co-located configuration can
+track. But I would tune chunked prefill first, because it captures most of the latency win at
+zero infrastructure cost, and the honest gain over a well-tuned single pool is more like 1.2–1.5×
+rather than the 4× measured against non-chunked baselines.</p>
+</div>
+<hr />
+<h2 id="common-follow-up-questions">Common Follow-Up Questions<a class="headerlink" href="#common-follow-up-questions" title="Permanent link">&para;</a></h2>
+<p><strong>1. Why disaggregate prefill and decode?</strong>
+Because they are bound by different resources and every co-located knob is a compromise: prefill is
+compute-bound and wants small batches and FLOP-dense hardware, decode is bandwidth-bound and wants
+large batches and bandwidth-dense hardware, and they scale with input and output token rate
+respectively. Splitting them lets each be sized, batched, parallelized and scaled independently, and
+removes head-of-line blocking structurally rather than mitigating it. The cost is shipping the KV
+cache between pools.</p>
+<p><strong>2. Compute the KV transfer cost for an 8K prompt on Llama 3 70B.</strong>
+KV per token is 320 KiB, so 8,192 tokens is 2.68 GB. Over 400 Gbps InfiniBand at ~50 GB/s effective
+that is 54 ms, against a prefill that itself takes ~292 ms — an 18% TTFT regression if done
+naively. Transferring layer by layer as prefill proceeds hides nearly all of it; the condition for
+full hiding is <span class="arithmatex">\(R = \text{KV}_{\text{tok}}\pi_{\text{eff}} / (2P\beta_{\text{net}}) &lt; 1\)</span>, which is
+0.18 here. On 25 GbE, <span class="arithmatex">\(R\)</span> is 2.96 and disaggregation is not viable at all.</p>
+<p><strong>3. How do you choose the prefill-to-decode ratio?</strong>
+From the traffic's input-to-output token ratio and each pool's throughput in its own currency. A
+70B prefill instance on 8×H100 does ~28,000 input tok/s; a decode instance at batch 128 and 8K
+context does ~4,950 output tok/s; so P:D ≈ 0.18 × (input tokens / output tokens). Chat at 1K in and
+500 out gives 1:3; summarization at 30K in and 300 out gives 18:1. The spread is a factor of a
+thousand and it moves through the day, which is why independent scaling — not raw speed — is the
+main argument for the architecture.</p>
+<p><strong>4. When is chunked prefill the better answer?</strong>
+Almost always as the first move, and often as the final one. It captures most of the ITL benefit at
+zero infrastructure cost, with no KV transfer, no fabric requirement, no version coupling between
+pools, and one fleet to operate. Disaggregation earns its complexity when the deployment is large
+enough for two pools to be independently useful, the fabric is fast enough that <span class="arithmatex">\(R &lt; 1\)</span>, and the P:D
+ratio is far from 1 or shifting. The published 4× figures are measured against non-chunked
+baselines; against a tuned single pool the gain is more like 1.2–1.5×.</p>
+<p><strong>5. What is the correctness risk in disaggregated serving?</strong>
+Version coupling. A prefill server hands a KV cache to a decode server, and the two must agree on
+model revision, KV layout and quantization. Rolling the prefill pool without the decode pool
+produces <em>wrong output</em>, not slow output — and readiness probes will not catch it. That is why the
+routing must be revision-aware and the rollout coordinated across both pools, and why the
+orchestration answer is one coupled group per revision per role rather than two independent
+Deployments.</p>
+<p><strong>6. How does prefix caching interact with disaggregation?</strong>
+It gets harder, in a way worth anticipating. Cached prefixes live in whichever prefill instance
+computed them, so a hit requires routing the same prefix to the same instance — the router must be
+prefix-aware, not just load-aware, and that conflicts with load balancing. The alternatives are a
+shared KV store such as LMCache so any prefill instance can hit, or consistent hashing on the
+prompt prefix. Either way it is additional machinery that a single pool does not need.</p>
+<p><strong>7. Would you use different hardware for the two pools?</strong>
+That is one of the better reasons to disaggregate. Prefill is compute-bound, so the metric is
+dollars per PFLOP; decode is bandwidth- and capacity-bound, so the metric is dollars per TB/s and
+per GB. An H200 with 141 GB and 4.8 TB/s is a better decode part than an H100 while offering
+identical FLOPs — pointless for a co-located deployment, valuable for a decode pool. Co-location
+forces one SKU to serve both profiles, which is a compromise nobody would choose deliberately.</p>
+<p><strong>8. How does this connect to multi-host serving topologies?</strong>
+Disaggregation multiplies the orchestration requirements of multi-host serving rather than replacing
+them. Each pool may itself span hosts with TP inside a host and PP across, so you need gang
+scheduling and rank identity per group; and now you additionally need two <em>differently shaped</em>
+groups scaled independently but rolled in lockstep, with revision-aware traffic routing. That is
+exactly the requirement <code>DisaggregatedSet</code> layers on top of LeaderWorkerSet, and it is why it
+creates one LWS per role per revision rather than reusing a single partition-based rollout.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

@@ -1,0 +1,227 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/01_prefill_vs_decode/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/01_prefill_vs_decode/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/01_prefill_vs_decode/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/02_batching/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/02_batching/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/02_batching/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/03_kv_cache/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/03_kv_cache/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/03_kv_cache/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/04_diagnostic_playbook/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/04_diagnostic_playbook/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/04_diagnostic_playbook/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/05_quantization/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/05_quantization/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/05_quantization/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/06_attention_kernels/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/06_attention_kernels/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/06_attention_kernels/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/07_parallelism/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/07_parallelism/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/07_parallelism/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/08_speculative_decoding/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/08_speculative_decoding/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/08_speculative_decoding/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/09_confidential_computing/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/09_confidential_computing/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/09_confidential_computing/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/10_disaggregated_serving/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/10_disaggregated_serving/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/10_disaggregated_serving/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/11_cost_modeling/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/11_cost_modeling/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/11_cost_modeling/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/12_hands_on_lab/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/12_hands_on_lab/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/12_hands_on_lab/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/appendix_interview_checklist/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/appendix_interview_checklist/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/appendix_interview_checklist/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/appendix_numbers/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/appendix_numbers/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/appendix_numbers/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/appendix_reading_list/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/appendix_reading_list/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/appendix_reading_list/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/zh/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/zh/01_prefill_vs_decode/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/01_prefill_vs_decode/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/01_prefill_vs_decode/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/zh/02_batching/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/02_batching/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/02_batching/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/zh/03_kv_cache/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/03_kv_cache/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/03_kv_cache/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/zh/04_diagnostic_playbook/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/04_diagnostic_playbook/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/04_diagnostic_playbook/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/zh/05_quantization/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/05_quantization/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/05_quantization/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/zh/06_attention_kernels/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/06_attention_kernels/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/06_attention_kernels/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/zh/07_parallelism/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/07_parallelism/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/07_parallelism/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/zh/08_speculative_decoding/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/08_speculative_decoding/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/08_speculative_decoding/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/zh/09_confidential_computing/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/09_confidential_computing/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/09_confidential_computing/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/zh/10_disaggregated_serving/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/10_disaggregated_serving/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/10_disaggregated_serving/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/zh/11_cost_modeling/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/11_cost_modeling/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/11_cost_modeling/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/zh/12_hands_on_lab/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/12_hands_on_lab/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/12_hands_on_lab/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/zh/appendix_interview_checklist/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/appendix_interview_checklist/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/appendix_interview_checklist/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/zh/appendix_numbers/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/appendix_numbers/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/appendix_numbers/"/>
+    </url>
+    <url>
+        <loc>https://marinette101.github.io/inference-optimization/zh/appendix_reading_list/</loc>
+        <lastmod>2026-08-14</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://marinette101.github.io/inference-optimization/zh/appendix_reading_list/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://marinette101.github.io/inference-optimization/appendix_reading_list/"/>
+    </url>
+</urlset>

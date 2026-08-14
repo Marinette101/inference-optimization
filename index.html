@@ -1,0 +1,1347 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU">
+      
+      
+        <meta name="author" content="linghuanym">
+      
+      
+        <link rel="canonical" href="https://marinette101.github.io/inference-optimization/">
+      
+      
+      
+        <link rel="next" href="01_prefill_vs_decode/">
+      
+      
+        
+          <link rel="alternate" href="/inference-optimization/" hreflang="en">
+        
+          <link rel="alternate" href="/inference-optimization/zh/" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>LLM Inference Performance & Cost Optimization</title>
+      
+    
+    
+      <link rel="stylesheet" href="assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="stylesheets/custom.css">
+    
+    <script>__md_scope=new URL(".",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#llm-inference-optimization-problem-statement-and-curriculum" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href="." title="LLM Inference Performance &amp; Cost Optimization" class="md-header__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            LLM Inference Performance & Cost Optimization
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Problem Statement & Curriculum
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="/inference-optimization/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="/inference-optimization/zh/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="." title="LLM Inference Performance &amp; Cost Optimization" class="md-nav__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    LLM Inference Performance & Cost Optimization
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Problem Statement & Curriculum
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="." class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Problem Statement & Curriculum
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#part-1-four-organizing-principles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 1: Four Organizing Principles
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 1: Four Organizing Principles">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#principle-1-arithmetic-intensity-is-approximately-tokens-per-forward-pass" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Principle 1: Arithmetic Intensity Is Approximately Tokens Per Forward Pass
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#principle-2-batching-amortizes-weights-never-the-kv-cache" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Principle 2: Batching Amortizes Weights, Never the KV Cache
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#principle-3-capacity-sets-concurrency-bandwidth-sets-speed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Principle 3: Capacity Sets Concurrency, Bandwidth Sets Speed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#principle-4-there-is-no-single-performance-number" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Principle 4: There Is No Single "Performance" Number
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-2-the-request-lifecycle-with-the-bottleneck-labelled-at-each-stage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 2: The Request Lifecycle, With the Bottleneck Labelled at Each Stage
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-3-curriculum-structure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 3: Curriculum Structure
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-4-how-to-read-these-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 4: How to Read These Notes
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="01_prefill_vs_decode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 1 - Prefill vs Decode - Two Different Machines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="02_batching/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 2 - Batching - The Throughput/Latency Surface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="03_kv_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 3 - KV Cache - The Real Capacity Constraint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="04_diagnostic_playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 4 - The Diagnostic Playbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="05_quantization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 5 - Quantization - What Each Kind Actually Buys
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="06_attention_kernels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 6 - Attention Kernels - FlashAttention and Online Softmax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="07_parallelism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 7 - Parallelism for Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="08_speculative_decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 8 - Speculative Decoding
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="09_confidential_computing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 9 - Confidential Computing Overhead
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="10_disaggregated_serving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 10 - Disaggregated Prefill/Decode Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="11_cost_modeling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 11 - Cost Modeling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="12_hands_on_lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 12 - The Hands-On Lab
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="appendix_numbers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix A - Numbers You Should Know Cold
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="appendix_interview_checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix B - Interview Readiness Checklist
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="appendix_reading_list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix C - Primary Source Reading List
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#part-1-four-organizing-principles" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 1: Four Organizing Principles
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 1: Four Organizing Principles">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#principle-1-arithmetic-intensity-is-approximately-tokens-per-forward-pass" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Principle 1: Arithmetic Intensity Is Approximately Tokens Per Forward Pass
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#principle-2-batching-amortizes-weights-never-the-kv-cache" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Principle 2: Batching Amortizes Weights, Never the KV Cache
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#principle-3-capacity-sets-concurrency-bandwidth-sets-speed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Principle 3: Capacity Sets Concurrency, Bandwidth Sets Speed
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#principle-4-there-is-no-single-performance-number" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Principle 4: There Is No Single "Performance" Number
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-2-the-request-lifecycle-with-the-bottleneck-labelled-at-each-stage" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 2: The Request Lifecycle, With the Bottleneck Labelled at Each Stage
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-3-curriculum-structure" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 3: Curriculum Structure
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-4-how-to-read-these-notes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 4: How to Read These Notes
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="llm-inference-optimization-problem-statement-and-curriculum">LLM Inference Optimization: Problem Statement and Curriculum<a class="headerlink" href="#llm-inference-optimization-problem-statement-and-curriculum" title="Permanent link">&para;</a></h1>
+<p>An H100 can do roughly 989 trillion bf16 floating-point operations per second and can read from its
+own memory at 3.35 terabytes per second. Divide the two and you get a number that explains most of
+what follows: <strong>295 FLOPs per byte</strong>. Feed that chip work with a lower ratio of arithmetic to data
+movement, and the tensor cores idle while the memory system runs flat out. Feed it work with a
+higher ratio and the memory system idles while the tensor cores saturate.</p>
+<p>Transformer inference does both, alternately, within a single request.</p>
+<p>Processing a 2,000-token prompt performs ~2,000 tokens' worth of arithmetic against one read of the
+weights: an intensity of ~2,000, comfortably compute-bound. Generating the next token performs one
+token's worth of arithmetic against the <em>same</em> full read of the weights: an intensity of ~1,
+catastrophically memory-bound. Batch 32 requests together and it becomes ~32 — still nine times
+below the ridge point, still leaving roughly 89% of the chip's arithmetic capacity unused.</p>
+<p>That is the whole subject. <strong>Prefill and decode are two different machines that happen to share a
+chip.</strong> Nearly every technique in these notes — continuous batching, chunked prefill,
+PagedAttention, GQA, FP8, speculative decoding, prefill/decode disaggregation — is a response to
+one of the two, and several of them help one at the direct expense of the other.</p>
+<p>These notes are built to answer questions of the form <em>"TTFT is too high on this deployment — what
+do you look at?"</em> with a reasoning chain rather than a vocabulary list.</p>
+<div class="admonition info">
+<p class="admonition-title">Provenance and honesty policy</p>
+<p>Hardware figures are vendor spec-sheet numbers for <strong>dense</strong> (non-sparse) math, cited inline;
+real kernels reach 60–80% of them, and that gap is itself a diagnostic signal. Engine internals
+describe the <strong>vLLM V1</strong> engine at the v0.9–v0.10 source layout — symbol names are given
+alongside file paths because paths move between releases. Where a number is hardware- or
+version-dependent, it is labelled with a range rather than smoothed over.</p>
+</div>
+<hr />
+<h2 id="part-1-four-organizing-principles">Part 1: Four Organizing Principles<a class="headerlink" href="#part-1-four-organizing-principles" title="Permanent link">&para;</a></h2>
+<p>Four ideas generate almost every result in these notes. If you internalize only these, you can
+re-derive most of the rest at a whiteboard.</p>
+<pre class="mermaid"><code>flowchart TD
+    A["⚡ Inference Performance"] --&gt; B["Principle 1&lt;br&gt;Arithmetic intensity ≈&lt;br&gt;tokens per forward pass"]
+    A --&gt; C["Principle 2&lt;br&gt;Batching amortizes weights,&lt;br&gt;never the KV cache"]
+    A --&gt; D["Principle 3&lt;br&gt;Capacity sets concurrency,&lt;br&gt;bandwidth sets speed"]
+    A --&gt; E["Principle 4&lt;br&gt;TTFT, ITL, throughput and cost&lt;br&gt;are four different objectives"]
+
+    B --&gt; B1["prefill ≈ 2000 → compute-bound&lt;br&gt;decode ≈ batch size → memory-bound&lt;br&gt;ridge point ≈ 295 on H100"]
+    C --&gt; C1["weights: read once per step&lt;br&gt;KV cache: read per sequence&lt;br&gt;→ long context defeats batching"]
+    D --&gt; D1["HBM capacity − weights = KV budget&lt;br&gt;KV budget ÷ per-seq KV = max concurrency"]
+    E --&gt; E1["larger batch: throughput ↑, ITL ↑&lt;br&gt;chunked prefill: TTFT ↑ slightly, ITL ↓&lt;br&gt;every knob is a trade, not a win"]</code></pre>
+<h3 id="principle-1-arithmetic-intensity-is-approximately-tokens-per-forward-pass">Principle 1: Arithmetic Intensity Is Approximately Tokens Per Forward Pass<a class="headerlink" href="#principle-1-arithmetic-intensity-is-approximately-tokens-per-forward-pass" title="Permanent link">&para;</a></h3>
+<p>For the weight-matrix work that dominates a transformer, a forward pass over <span class="arithmatex">\(N\)</span> tokens performs
+about <span class="arithmatex">\(2PN\)</span> FLOPs against <span class="arithmatex">\(P \cdot w\)</span> bytes of weight traffic, where <span class="arithmatex">\(P\)</span> is the parameter count and
+<span class="arithmatex">\(w\)</span> the bytes per weight. The arithmetic intensity is</p>
+<div class="arithmatex">\[
+I = \frac{2PN}{P \cdot w} = \frac{2N}{w}
+\]</div>
+<p>The parameter count cancels. In bf16 (<span class="arithmatex">\(w = 2\)</span>) this collapses to <span class="arithmatex">\(I \approx N\)</span>: <strong>the arithmetic
+intensity of a forward pass is, to within a factor of two, just the number of tokens in it.</strong>
+Prefill puts thousands of tokens in a pass. Decode puts one token per sequence, so <span class="arithmatex">\(N\)</span> equals the
+batch size. Same weights, same kernel, same chip, two orders of magnitude apart in the only
+variable that matters. <a href="01_prefill_vs_decode/">Note 1</a> derives this properly and puts real
+roofline numbers on it.</p>
+<h3 id="principle-2-batching-amortizes-weights-never-the-kv-cache">Principle 2: Batching Amortizes Weights, Never the KV Cache<a class="headerlink" href="#principle-2-batching-amortizes-weights-never-the-kv-cache" title="Permanent link">&para;</a></h3>
+<p>Increasing the batch size from 1 to 64 does not increase weight traffic at all — the same weights
+serve every sequence in the step. That is why decode throughput looks nearly free as batch grows.
+But each sequence owns a <em>private</em> KV cache, so KV traffic scales linearly with batch size and with
+context length. Past a certain point the KV term dominates the step time and batching stops buying
+throughput.</p>
+<p>For Llama 3 8B at 8K context, KV traffic overtakes weight traffic at a batch size of about <strong>15</strong>;
+for Llama 3 70B at 32K context, at about <strong>13</strong>. Everything about long-context serving follows from
+this crossover, and it is why GQA, MLA and KV-cache quantization are bandwidth optimizations rather
+than merely capacity ones
+(<a href="03_kv_cache/">Note 3</a>, <a href="05_quantization/">Note 5</a>).</p>
+<h3 id="principle-3-capacity-sets-concurrency-bandwidth-sets-speed">Principle 3: Capacity Sets Concurrency, Bandwidth Sets Speed<a class="headerlink" href="#principle-3-capacity-sets-concurrency-bandwidth-sets-speed" title="Permanent link">&para;</a></h3>
+<p>Two different properties of HBM govern two different things, and confusing them is the most common
+diagnostic error.</p>
+<ul>
+<li><strong>Capacity</strong> (GB) determines <em>how many sequences you can hold</em>: <code>(HBM × utilization − weights) ÷
+  KV bytes per sequence</code>. Exceed it and the scheduler preempts or queues, which shows up as a TTFT
+  cliff, not as slow tokens.</li>
+<li><strong>Bandwidth</strong> (TB/s) determines <em>how fast each decode step runs</em>. It is unaffected by how many
+  sequences are waiting.</li>
+</ul>
+<p>A deployment can be capacity-starved and bandwidth-idle at the same time, and the fix for one is
+not the fix for the other. <a href="04_diagnostic_playbook/">Note 4</a> is organized around telling them
+apart from the metrics you can actually see.</p>
+<h3 id="principle-4-there-is-no-single-performance-number">Principle 4: There Is No Single "Performance" Number<a class="headerlink" href="#principle-4-there-is-no-single-performance-number" title="Permanent link">&para;</a></h3>
+<p>TTFT, inter-token latency, throughput, and cost per token are four objectives that move
+differently — sometimes in opposite directions — under the same knob.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Knob</th>
+<th style="text-align: left;">TTFT</th>
+<th style="text-align: left;">ITL</th>
+<th style="text-align: left;">Throughput</th>
+<th style="text-align: left;">Cost/token</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Larger batch</td>
+<td style="text-align: left;">↑ worse</td>
+<td style="text-align: left;">↑ worse</td>
+<td style="text-align: left;">↑ better</td>
+<td style="text-align: left;">↓ better</td>
+</tr>
+<tr>
+<td style="text-align: left;">Chunked prefill</td>
+<td style="text-align: left;">↑ slightly worse</td>
+<td style="text-align: left;">↓ better</td>
+<td style="text-align: left;">≈ flat</td>
+<td style="text-align: left;">≈ flat</td>
+</tr>
+<tr>
+<td style="text-align: left;">FP8 weights+activations</td>
+<td style="text-align: left;">↓ better</td>
+<td style="text-align: left;">↓ better</td>
+<td style="text-align: left;">↑ better</td>
+<td style="text-align: left;">↓ better</td>
+</tr>
+<tr>
+<td style="text-align: left;">INT4 weight-only</td>
+<td style="text-align: left;">↓ better at low batch</td>
+<td style="text-align: left;">↓ better at low batch</td>
+<td style="text-align: left;"><strong>↓ worse</strong> at high batch</td>
+<td style="text-align: left;">depends on batch</td>
+</tr>
+<tr>
+<td style="text-align: left;">Speculative decoding</td>
+<td style="text-align: left;">≈ flat</td>
+<td style="text-align: left;">↓ better at low batch</td>
+<td style="text-align: left;"><strong>↓ worse</strong> at high batch</td>
+<td style="text-align: left;">depends on batch</td>
+</tr>
+<tr>
+<td style="text-align: left;">Prefix caching</td>
+<td style="text-align: left;">↓↓ much better when prefixes shared</td>
+<td style="text-align: left;">≈ flat</td>
+<td style="text-align: left;">↑ better</td>
+<td style="text-align: left;">↓ better</td>
+</tr>
+<tr>
+<td style="text-align: left;">More tensor parallelism</td>
+<td style="text-align: left;">↓ better</td>
+<td style="text-align: left;">↓ better</td>
+<td style="text-align: left;">↑ sublinearly</td>
+<td style="text-align: left;">↑ <strong>worse</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The last two rows are where interview conversations usually go, because they are the ones where the
+naive answer ("it's faster, so use it") is wrong. Notes <a href="05_quantization/">5</a>,
+<a href="07_parallelism/">7</a> and <a href="08_speculative_decoding/">8</a> each spend most of their length on the
+crossover point.</p>
+<hr />
+<h2 id="part-2-the-request-lifecycle-with-the-bottleneck-labelled-at-each-stage">Part 2: The Request Lifecycle, With the Bottleneck Labelled at Each Stage<a class="headerlink" href="#part-2-the-request-lifecycle-with-the-bottleneck-labelled-at-each-stage" title="Permanent link">&para;</a></h2>
+<p>This is the picture to have in mind when someone hands you a latency complaint. Each box is a place
+time can go, and each has a different fix.</p>
+<pre class="mermaid"><code>flowchart TD
+    REQ["Request arrives"] --&gt; TOK["Tokenization&lt;br&gt;&lt;i&gt;host CPU · µs–ms&lt;/i&gt;"]
+    TOK --&gt; QUEUE["Scheduler queue&lt;br&gt;&lt;i&gt;waits for KV blocks + token budget&lt;/i&gt;"]
+    QUEUE --&gt; PFX{"Prefix cache hit?"}
+    PFX --&gt;|hit| PART["Skip cached blocks&lt;br&gt;&lt;i&gt;TTFT ∝ uncached tokens only&lt;/i&gt;"]
+    PFX --&gt;|miss| PART
+    PART --&gt; PREFILL["&lt;b&gt;Prefill&lt;/b&gt;&lt;br&gt;compute-bound · O(S²) attention&lt;br&gt;&lt;i&gt;sets TTFT&lt;/i&gt;"]
+    PREFILL --&gt; DEC["&lt;b&gt;Decode step&lt;/b&gt;&lt;br&gt;memory-bound · reads all weights + all KV&lt;br&gt;&lt;i&gt;sets ITL&lt;/i&gt;"]
+    DEC --&gt;|"not EOS"| DEC
+    DEC --&gt; DONE["Detokenize · stream out"]
+
+    QUEUE -.-&gt;|"KV exhausted"| PREEMPT["Preemption / recompute&lt;br&gt;&lt;i&gt;TTFT cliff, ITL spikes&lt;/i&gt;"]
+    PREEMPT -.-&gt; QUEUE</code></pre>
+<p>Two observations that this diagram makes obvious and that prose tends to hide:</p>
+<ol>
+<li><strong>TTFT is a queueing metric before it is a compute metric.</strong> The prefill kernel is usually the
+   smaller half of TTFT under load. Time spent waiting for KV blocks and for a slot in the token
+   budget dominates once the server is busy, which is why "TTFT is high" is answered by looking at
+   queue depth and preemption counters <em>first</em>, not at the GPU.</li>
+<li><strong>ITL is a per-step property multiplied by nothing.</strong> Every decode step in a batch pays the same
+   weight-read cost, so a single long-context sequence in the batch slows down every other sequence
+   in it. Fairness and latency isolation are memory-bandwidth problems in disguise.</li>
+</ol>
+<hr />
+<h2 id="part-3-curriculum-structure">Part 3: Curriculum Structure<a class="headerlink" href="#part-3-curriculum-structure" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Note</th>
+<th style="text-align: left;">Filename</th>
+<th style="text-align: left;">Key topics</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong><a href="01_prefill_vs_decode/">1. Prefill vs Decode</a></strong></td>
+<td style="text-align: left;"><a href="01_prefill_vs_decode/"><code>01_prefill_vs_decode.md</code></a></td>
+<td style="text-align: left;">Arithmetic intensity derived; roofline with H100/H200/A100/TPU numbers; why TTFT and ITL have opposing fixes; the wasted-FLOPs argument that justifies speculative decoding</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a href="02_batching/">2. Batching</a></strong></td>
+<td style="text-align: left;"><a href="02_batching/"><code>02_batching.md</code></a></td>
+<td style="text-align: left;">Static → continuous → chunked prefill; the throughput/latency surface with numbers; head-of-line blocking; vLLM's V1 scheduler loop line by line; what my three-configuration benchmark grid was actually sampling</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a href="03_kv_cache/">3. KV Cache</a></strong></td>
+<td style="text-align: left;"><a href="03_kv_cache/"><code>03_kv_cache.md</code></a></td>
+<td style="text-align: left;">The size formula derived and applied to 8B/70B/MLA; max-concurrency arithmetic; fragmentation and PagedAttention; prefix caching; MQA/GQA/MLA savings computed</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a href="04_diagnostic_playbook/">4. Diagnostic Playbook</a></strong></td>
+<td style="text-align: left;"><a href="04_diagnostic_playbook/"><code>04_diagnostic_playbook.md</code></a></td>
+<td style="text-align: left;">Decision trees for high TTFT, high ITL, low throughput, high cost — each leaf with the confirming measurement and the fix's trade-off. The note to reread before the interview</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a href="05_quantization/">5. Quantization</a></strong></td>
+<td style="text-align: left;"><a href="05_quantization/"><code>05_quantization.md</code></a></td>
+<td style="text-align: left;">Weight-only vs weight+activation vs KV-cache quantization; why the decode win is bandwidth not FLOPs; the INT4 large-batch reversal; quality evaluation that actually catches regressions</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a href="06_attention_kernels/">6. Attention Kernels</a></strong></td>
+<td style="text-align: left;"><a href="06_attention_kernels/"><code>06_attention_kernels.md</code></a></td>
+<td style="text-align: left;">Online softmax derived with the numerical-stability argument; FlashAttention's IO complexity; why it is not a FLOP reduction; how PagedAttention differs in purpose; decode-phase kernel variants</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a href="07_parallelism/">7. Parallelism</a></strong></td>
+<td style="text-align: left;"><a href="07_parallelism/"><code>07_parallelism.md</code></a></td>
+<td style="text-align: left;">TP vs PP vs EP; collective volume computed per decode step; why TP is the latency default and where it stops scaling; the single-host boundary and what breaks past it</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a href="08_speculative_decoding/">8. Speculative Decoding</a></strong></td>
+<td style="text-align: left;"><a href="08_speculative_decoding/"><code>08_speculative_decoding.md</code></a></td>
+<td style="text-align: left;">Acceptance-rate math; expected tokens per verify step; why it works only because decode wastes FLOPs; the exact batch size at which it stops paying</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a href="09_confidential_computing/">9. Confidential Computing</a></strong></td>
+<td style="text-align: left;"><a href="09_confidential_computing/"><code>09_confidential_computing.md</code></a></td>
+<td style="text-align: left;">Where CC cost lands: memory encryption, bounce buffers, attestation; why steady-state decode is nearly unaffected and model load is not; a stress-test of my CPU-pinning null result, including where the hypothesis is incomplete</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a href="10_disaggregated_serving/">10. Disaggregation</a></strong></td>
+<td style="text-align: left;"><a href="10_disaggregated_serving/"><code>10_disaggregated_serving.md</code></a></td>
+<td style="text-align: left;">Why splitting the phases follows from Note 1; KV transfer cost computed; layer-wise overlap; the P:D ratio; when chunked prefill is the better answer</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a href="11_cost_modeling/">11. Cost Modeling</a></strong></td>
+<td style="text-align: left;"><a href="11_cost_modeling/"><code>11_cost_modeling.md</code></a></td>
+<td style="text-align: left;">Cost per million tokens as a function of utilization, batch, quantization and accelerator; a worked model for 8B and 70B; which lever to pull when the mandate is "reduce serving cost"</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a href="12_hands_on_lab/">12. Hands-On Lab</a></strong></td>
+<td style="text-align: left;"><a href="12_hands_on_lab/"><code>12_hands_on_lab.md</code></a></td>
+<td style="text-align: left;">A runnable single-GPU procedure that reproduces the curves in Notes 1–3, with commands, and result tables to fill in</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a href="appendix_numbers/">Appendix A: Numbers</a></strong></td>
+<td style="text-align: left;"><a href="appendix_numbers/"><code>appendix_numbers.md</code></a></td>
+<td style="text-align: left;">The hardware, model and formula constants worth memorizing, on one page</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a href="appendix_interview_checklist/">Appendix B: Checklist</a></strong></td>
+<td style="text-align: left;"><a href="appendix_interview_checklist/"><code>appendix_interview_checklist.md</code></a></td>
+<td style="text-align: left;">The readiness checklist, with a model answer sketch for each item</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong><a href="appendix_reading_list/">Appendix C: Reading List</a></strong></td>
+<td style="text-align: left;"><a href="appendix_reading_list/"><code>appendix_reading_list.md</code></a></td>
+<td style="text-align: left;">Annotated primary sources — papers and source files, ordered by usefulness</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="part-4-how-to-read-these-notes">Part 4: How to Read These Notes<a class="headerlink" href="#part-4-how-to-read-these-notes" title="Permanent link">&para;</a></h2>
+<p>Each note is built the same way, deliberately:</p>
+<ol>
+<li><strong>The arithmetic first.</strong> A formula derived from something physical — bytes moved, FLOPs
+   performed — before any mechanism is named.</li>
+<li><strong>A worked example on a real model.</strong> Llama 3 8B and Llama 3 70B appear throughout so that the
+   numbers accumulate into intuition rather than resetting each time.</li>
+<li><strong>The implementation.</strong> A named file and symbol in vLLM or SGLang, so the mechanism can be read
+   rather than believed.</li>
+<li><strong>The trade-off.</strong> What the optimization costs, and the regime in which it reverses.</li>
+<li><strong>A "Common follow-up questions" appendix.</strong> Five to eight interview-shaped questions with
+   written answers, at the end of every note.</li>
+</ol>
+<p>Each note also carries a <strong>"Say this out loud"</strong> box: the two- or three-sentence version of its
+central argument, which is the form the answer actually needs to take under questioning.</p>
+<p>Start with <a href="01_prefill_vs_decode/">Note 1</a>. Everything else hangs off it.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": ".", "features": ["navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

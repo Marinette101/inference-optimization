@@ -1,0 +1,1707 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU">
+      
+      
+        <meta name="author" content="linghuanym">
+      
+      
+        <link rel="canonical" href="https://marinette101.github.io/inference-optimization/zh/08_speculative_decoding/">
+      
+      
+        <link rel="prev" href="../07_parallelism/">
+      
+      
+        <link rel="next" href="../09_confidential_computing/">
+      
+      
+        
+          <link rel="alternate" href="../../08_speculative_decoding/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>笔记 8 - 投机解码 - LLM Inference Performance & Cost Optimization</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/custom.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#8" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../" title="LLM Inference Performance &amp; Cost Optimization" class="md-header__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            LLM Inference Performance & Cost Optimization
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              笔记 8 - 投机解码
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../08_speculative_decoding/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/vllm-project/vllm" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="LLM Inference Performance &amp; Cost Optimization" class="md-nav__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    LLM Inference Performance & Cost Optimization
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/vllm-project/vllm" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    问题陈述与课程大纲
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_prefill_vs_decode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 1 - Prefill 与 Decode：两台不同的机器
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_batching/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 2 - 批处理：吞吐/延迟曲面
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_kv_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 3 - KV Cache：真正的容量约束
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../04_diagnostic_playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 4 - 诊断手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../05_quantization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 5 - 量化：每一种到底买到了什么
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../06_attention_kernels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 6 - 注意力内核：FlashAttention 与在线 Softmax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../07_parallelism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 7 - 面向服务的并行策略
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 8 - 投机解码
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 8 - 投机解码
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第一部分：机制
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第一部分：机制">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 那个循环
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 为什么它是精确无损的
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二部分：算术
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第二部分：算术">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-token" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 每次验证的期望 token 数
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 加速比
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-roofline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 它为什么有效：Roofline 论证
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第三部分：收益究竟在哪里被侵蚀
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第三部分：收益究竟在哪里被侵蚀">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 理论交叉点取决于上下文长度
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 现实中的侵蚀
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第四部分：草稿方法
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第四部分：草稿方法">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#eagle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        EAGLE 为什么接受率更高
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#n-gram" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        N-gram：免费，有时收益巨大
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        树状投机
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第五部分：实操
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常见追问
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../09_confidential_computing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 9 - 机密计算的开销落在哪里
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../10_disaggregated_serving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 10 - Prefill/Decode 分离式服务
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../11_cost_modeling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 11 - 成本建模
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../12_hands_on_lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 12 - 动手实验手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_numbers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 A - 必须背下来的数字
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_interview_checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 B - 面试就绪自查清单
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_reading_list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 C - 一手资料阅读清单
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第一部分：机制
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第一部分：机制">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 那个循环
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 为什么它是精确无损的
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二部分：算术
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第二部分：算术">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-token" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 每次验证的期望 token 数
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 加速比
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-roofline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 它为什么有效：Roofline 论证
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第三部分：收益究竟在哪里被侵蚀
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第三部分：收益究竟在哪里被侵蚀">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 理论交叉点取决于上下文长度
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 现实中的侵蚀
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第四部分：草稿方法
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第四部分：草稿方法">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#eagle" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        EAGLE 为什么接受率更高
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#n-gram" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        N-gram：免费，有时收益巨大
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        树状投机
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第五部分：实操
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_7" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常见追问
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="8">笔记 8：投机解码<a class="headerlink" href="#8" title="Permanent link">&para;</a></h1>
+<p>投机解码是<a href="../01_prefill_vs_decode/">笔记 1</a> 最清楚的一次兑现。Batch 32 时 decode 让 H100 约 89% 的算术能力闲着；投机解码把这份库存花在<strong>往前猜</strong>上，而验证这些猜测几乎不花额外代价，因为<strong>为一条序列验证 <span class="arithmatex">\(k+1\)</span> 个 token，所需的权重读取和验证一个 token 完全相同。</strong></p>
+<p>它是最值得用第一性原理解释的技术，因为「小模型猜、大模型验」描述了机制，却没说清它<strong>为什么</strong>成立。原因就是 roofline。</p>
+<p>本篇覆盖<strong>算法及其为何是精确无损的</strong>、<strong>接受率算术</strong>、<strong>带算例的加速模型</strong>、<strong>收益真正在哪里被侵蚀——而那并不是坊间说法所在的地方</strong>，以及<strong>各种草稿方法及其接受率/成本权衡</strong>。</p>
+<hr />
+<h2 id="_1">第一部分：机制<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<h3 id="11">1.1 那个循环<a class="headerlink" href="#11" title="Permanent link">&para;</a></h3>
+<pre class="mermaid"><code>flowchart LR
+    A["当前上下文"] --&gt; B["&lt;b&gt;Draft&lt;/b&gt;&lt;br&gt;提出 k 个 token&lt;br&gt;&lt;i&gt;k 次廉价 forward，&lt;br&gt;或一个 head，或一次查表&lt;/i&gt;"]
+    B --&gt; C["&lt;b&gt;Verify&lt;/b&gt;&lt;br&gt;目标模型的一次 forward&lt;br&gt;覆盖全部 k+1 个位置&lt;br&gt;&lt;i&gt;与一个 decode step 读同样多权重&lt;/i&gt;"]
+    C --&gt; D{"用拒绝采样&lt;br&gt;接受一个前缀"}
+    D --&gt;|"k 个全接受"| E["吐出 k+1 个 token&lt;br&gt;（额外那个来自目标模型&lt;br&gt;自己的预测）"]
+    D --&gt;|"在第 j 位拒绝"| F["吐出 j 个 token&lt;br&gt;+ 1 个修正 token"]
+    E --&gt; A
+    F --&gt; A</code></pre>
+<p>每一次验证步都<strong>至少</strong>吐出一个 token——即目标模型在第一个被拒绝位置上自己的预测——所以投机在<strong>token 数</strong>上永远不会比朴素解码差。它只可能在<strong>时间</strong>上更差：当草稿加验证的总代价超过这些 token 的价值时。</p>
+<h3 id="12">1.2 为什么它是精确无损的<a class="headerlink" href="#12" title="Permanent link">&para;</a></h3>
+<p>这<strong>不是</strong>近似，而把这一点说精确很值钱。设某位置上目标分布为 <span class="arithmatex">\(p\)</span>、草稿分布为 <span class="arithmatex">\(q\)</span>。以概率</p>
+<div class="arithmatex">\[
+\min\!\left(1, \frac{p(x)}{q(x)}\right)
+\]</div>
+<p>接受草稿 token <span class="arithmatex">\(x\)</span>；若拒绝，则从残差分布重采样</p>
+<div class="arithmatex">\[
+p'(x) = \frac{\max\!\left(0,\, p(x) - q(x)\right)}{\sum_{x'} \max\!\left(0,\, p(x') - q(x')\right)}
+\]</div>
+<p>整个过程产出的 token <strong>精确地</strong>服从 <span class="arithmatex">\(p\)</span>。证明是对 <span class="arithmatex">\(q(x) \leq p(x)\)</span> 与否做一个简短的分情况讨论，而实际推论才是重点：<strong>投机解码改变延迟，从不改变输出质量。</strong> 一个糟糕的草稿模型会降低接受率因而降低加速，但<strong>不可能</strong>让输出变差。正是这个性质让它可以在不做质量评测的情况下上线——而量化不行。</p>
+<p>（贪心解码是退化情形：当且仅当草稿 token 等于目标的 argmax 时接受。）</p>
+<hr />
+<h2 id="_2">第二部分：算术<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<h3 id="21-token">2.1 每次验证的期望 token 数<a class="headerlink" href="#21-token" title="Permanent link">&para;</a></h3>
+<p>把每个草稿 token 建模为以概率 <span class="arithmatex">\(\alpha\)</span> 独立被接受——<span class="arithmatex">\(\alpha\)</span> 就是经验接受率。第一次拒绝之前被接受的个数服从截断在 <span class="arithmatex">\(k\)</span> 的几何分布，再加上那个保底 token：</p>
+<div class="arithmatex">\[
+\mathbb{E}[\text{每次 verify 的 token 数}] = \frac{1 - \alpha^{\,k+1}}{1 - \alpha}
+\]</div>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;"><span class="arithmatex">\(\alpha\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(k=1\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(k=2\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(k=4\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(k=7\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(k=15\)</span></th>
+<th style="text-align: right;">上限 <span class="arithmatex">\(\frac{1}{1-\alpha}\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">1.50</td>
+<td style="text-align: right;">1.75</td>
+<td style="text-align: right;">1.94</td>
+<td style="text-align: right;">1.99</td>
+<td style="text-align: right;">2.00</td>
+<td style="text-align: right;">2.0</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.6</td>
+<td style="text-align: right;">1.60</td>
+<td style="text-align: right;">1.96</td>
+<td style="text-align: right;">2.31</td>
+<td style="text-align: right;">2.48</td>
+<td style="text-align: right;">2.50</td>
+<td style="text-align: right;">2.5</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.7</td>
+<td style="text-align: right;">1.70</td>
+<td style="text-align: right;">2.19</td>
+<td style="text-align: right;">2.77</td>
+<td style="text-align: right;">3.19</td>
+<td style="text-align: right;">3.32</td>
+<td style="text-align: right;">3.3</td>
+</tr>
+<tr>
+<td style="text-align: right;"><strong>0.8</strong></td>
+<td style="text-align: right;">1.80</td>
+<td style="text-align: right;">2.44</td>
+<td style="text-align: right;"><strong>3.36</strong></td>
+<td style="text-align: right;">4.16</td>
+<td style="text-align: right;">4.65</td>
+<td style="text-align: right;">5.0</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.9</td>
+<td style="text-align: right;">1.90</td>
+<td style="text-align: right;">2.71</td>
+<td style="text-align: right;">4.10</td>
+<td style="text-align: right;">5.70</td>
+<td style="text-align: right;">8.15</td>
+<td style="text-align: right;">10.0</td>
+</tr>
+</tbody>
+</table>
+<p>由此掉出两个结构性事实，值得能说出来：</p>
+<ul>
+<li><strong>无论 <span class="arithmatex">\(k\)</span> 多大，都有一个 <span class="arithmatex">\(1/(1-\alpha)\)</span> 的硬上限。</strong> <span class="arithmatex">\(\alpha = 0.7\)</span> 时，草稿再长也超不过 3.3×。<strong>是接受率、不是草稿长度，决定了天花板。</strong></li>
+<li><strong>对 <span class="arithmatex">\(k\)</span> 的边际收益衰减极快。</strong> <span class="arithmatex">\(\alpha = 0.8\)</span> 时从 <span class="arithmatex">\(k=4\)</span> 到 <span class="arithmatex">\(k=7\)</span>，多干 75% 的草稿工作只换来 24% 的 token。最优 <span class="arithmatex">\(k\)</span> 随 <span class="arithmatex">\(\alpha\)</span> 上升：<span class="arithmatex">\(\alpha = 0.6\)</span> 时约 2–4，<span class="arithmatex">\(\alpha = 0.8\)</span> 时约 6–8，<span class="arithmatex">\(\alpha = 0.9\)</span> 时约 12–16。</li>
+</ul>
+<h3 id="22">2.2 加速比<a class="headerlink" href="#22" title="Permanent link">&para;</a></h3>
+<p>设 <span class="arithmatex">\(c\)</span> 为一次草稿步相对一次目标步的代价：</p>
+<div class="arithmatex">\[
+\text{加速} = \frac{\mathbb{E}[\text{每次 verify 的 token 数}]}{1 + c\,k}
+\]</div>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;"><span class="arithmatex">\(\alpha\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(k\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(\mathbb{E}[\text{tokens}]\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(c = 0.05\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(c = 0.15\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(c = 0.30\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">0.6</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">2.31</td>
+<td style="text-align: right;">1.92×</td>
+<td style="text-align: right;">1.44×</td>
+<td style="text-align: right;">1.05×</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.7</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">2.77</td>
+<td style="text-align: right;">2.31×</td>
+<td style="text-align: right;">1.73×</td>
+<td style="text-align: right;">1.26×</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.8</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">3.36</td>
+<td style="text-align: right;">2.80×</td>
+<td style="text-align: right;">2.10×</td>
+<td style="text-align: right;">1.53×</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.8</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">4.33</td>
+<td style="text-align: right;">3.09×</td>
+<td style="text-align: right;">1.97×</td>
+<td style="text-align: right;">1.27×</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.9</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">6.13</td>
+<td style="text-align: right;">4.38×</td>
+<td style="text-align: right;">2.79×</td>
+<td style="text-align: right;">1.80×</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.5</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">1.94</td>
+<td style="text-align: right;">1.62×</td>
+<td style="text-align: right;">1.21×</td>
+<td style="text-align: right;"><strong>0.88×</strong></td>
+</tr>
+</tbody>
+</table>
+<p>最后一行是警告：<strong>弱草稿 + 不可忽略的代价 = 净亏损。</strong> 70B 目标配 7B 草稿时 <span class="arithmatex">\(c \approx 0.1\)</span>；8B 目标配 1B 草稿时 <span class="arithmatex">\(c \approx 0.12\)</span>——真正重要的比值是<strong>读了多少字节</strong>，不是参数量，而小模型的「每参数效率」比这个比值暗示的更差。</p>
+<h3 id="23-roofline">2.3 它为什么有效：Roofline 论证<a class="headerlink" href="#23-roofline" title="Permanent link">&para;</a></h3>
+<p>这是「小模型猜、大模型验」漏掉的那部分。对一条序列做 <span class="arithmatex">\(k+1\)</span> 个 token 的验证：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: right;">普通 decode step</th>
+<th style="text-align: right;">Verify step，<span class="arithmatex">\(k = 4\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">读取的权重字节</td>
+<td style="text-align: right;"><span class="arithmatex">\(Pw\)</span></td>
+<td style="text-align: right;"><span class="arithmatex">\(Pw\)</span>——<strong>完全相同</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">每序列读取的 KV 字节</td>
+<td style="text-align: right;"><span class="arithmatex">\(S \cdot \text{KV}_{\text{tok}}\)</span></td>
+<td style="text-align: right;"><span class="arithmatex">\(S \cdot \text{KV}_{\text{tok}}\)</span>——<strong>完全相同</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">FLOPs</td>
+<td style="text-align: right;"><span class="arithmatex">\(2PB\)</span></td>
+<td style="text-align: right;"><span class="arithmatex">\(2PB(k+1)\)</span>——<strong>5 倍</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">算术强度</td>
+<td style="text-align: right;"><span class="arithmatex">\(B\)</span></td>
+<td style="text-align: right;"><span class="arithmatex">\(B(k+1)\)</span></td>
+</tr>
+<tr>
+<td style="text-align: left;">产出 token 数</td>
+<td style="text-align: right;"><span class="arithmatex">\(B\)</span></td>
+<td style="text-align: right;">最多 <span class="arithmatex">\(5B\)</span></td>
+</tr>
+</tbody>
+</table>
+<p><strong>字节不变，FLOPs 涨 5 倍。</strong> 在 memory-bound 区间里这是免费的：多出来的算术是从闲置的那 89% 里出的。这就是这项技术存在的全部理由，而它也恰好预言了<strong>它什么时候失效</strong>——当那些 FLOPs 不再闲着的时候。</p>
+<p>那张表里还有第二个较少被引用的好处：<strong>KV 读取也被摊薄了。</strong> 一次 verify 步把某条序列的整个 KV cache 读一遍，可能从中产出五个 token，而朴素解码要读五遍。这让投机在长上下文下<strong>更有价值</strong>，而不是更没价值——与大多数概述给人的印象相反。</p>
+<hr />
+<h2 id="_3">第三部分：收益究竟在哪里被侵蚀<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<h3 id="31">3.1 理论交叉点取决于上下文长度<a class="headerlink" href="#31" title="Permanent link">&para;</a></h3>
+<p>当 verify 步变成 compute-bound 时，投机就不再免费。令计算时间等于访存时间：</p>
+<div class="arithmatex">\[
+\frac{2PB(k+1)}{\pi} = \frac{Pw + B \cdot S \cdot \text{KV}_{\text{tok}}}{\beta}
+\quad\Longrightarrow\quad
+B^{*} = \frac{Pw/\beta}{\dfrac{2P(k+1)}{\pi} - \dfrac{S \cdot \text{KV}_{\text{tok}}}{\beta}}
+\]</div>
+<p>对 H100 上的 Llama 3 8B、<span class="arithmatex">\(k = 4\)</span>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">上下文 <span class="arithmatex">\(S\)</span></th>
+<th style="text-align: right;">Verify 变成 compute-bound 的 batch</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;"><strong>63</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">512</td>
+<td style="text-align: right;">78</td>
+</tr>
+<tr>
+<td style="text-align: right;">2,048</td>
+<td style="text-align: right;">约 4,400（即实践中永不发生）</td>
+</tr>
+<tr>
+<td style="text-align: right;">4,096+</td>
+<td style="text-align: right;">永不——任何 batch 下 KV 流量都占主导</td>
+</tr>
+</tbody>
+</table>
+<p>而 <span class="arithmatex">\(S = 2048\)</span>、<span class="arithmatex">\(k = 7\)</span> 时 <span class="arithmatex">\(B^{*} \approx 97\)</span>——<strong>更长的草稿会把交叉点前移</strong>，因为它把计算项乘大而访存项不动。</p>
+<p>所以正确的说法比坊间版本更锋利：</p>
+<blockquote>
+<p>投机解码失效于「这一步变成 compute-bound」之时，而那需要<strong>大 batch <em>且</em> 短上下文</strong>同时成立。在长上下文下，KV 项让这一步在任何可行 batch 下都保持 memory-bound，而且投机还额外摊薄了 KV 读取——所以长上下文服务恰恰是它撑得最好的地方。</p>
+</blockquote>
+<h3 id="32">3.2 现实中的侵蚀<a class="headerlink" href="#32" title="Permanent link">&para;</a></h3>
+<p>上面那个干净的模型预测的是持续的收益。生产上「高负载时投机解码变差」的报告是真实的，成因如下——值得随时备着，因为<strong>能点名这些，才是「有模型」和「有判断力」的区别</strong>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">侵蚀</th>
+<th style="text-align: left;">机制</th>
+<th style="text-align: left;">缓解</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>草稿代价随 batch 增长</strong></td>
+<td style="text-align: left;">草稿模型每步既读自己的权重、也读自己的 KV cache，所以 <span class="arithmatex">\(c\)</span> 不是常数——它随 <span class="arithmatex">\(B\)</span> 和 <span class="arithmatex">\(S\)</span> 增长</td>
+<td style="text-align: left;">EAGLE 式的 head（没有独立 KV）；n-gram（零成本）</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>含 prefill 的步本来就 compute-bound</strong></td>
+<td style="text-align: left;">开着 chunked prefill 时，满载服务器上大多数步都携带数千 token，压根没有闲置 FLOPs 可花</td>
+<td style="text-align: left;">超过某个负载阈值就关闭投机</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>接受率依赖流量</strong></td>
+<td style="text-align: left;">在一种负载上测得的 <span class="arithmatex">\(\alpha\)</span> 不可迁移；代码和结构化输出接受率高，创意生成很低</td>
+<td style="text-align: left;"><strong>在生产上测 <span class="arithmatex">\(\alpha\)</span></strong>，不要在基准里测</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>投机会占用 KV 槽位</strong></td>
+<td style="text-align: left;">每条序列要多分配并释放 <span class="arithmatex">\(k\)</span> 个位置</td>
+<td style="text-align: left;">降低 <span class="arithmatex">\(k\)</span> 或 <code>max_num_seqs</code></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>被拒绝的工作抬高方差</strong></td>
+<td style="text-align: left;">连续拒绝会产生一个慢步；p99 ITL 比 p50 受损更重</td>
+<td style="text-align: left;">按近期接受率动态调 <span class="arithmatex">\(k\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>最重要的运维推论是：<strong>自适应投机。</strong> 现代引擎会在 batch 很大或近期接受率很差时关闭或缩短投机，正因为收益是分区间的。一个在 1 QPS 时有帮助、在 100 QPS 时有害的配置<strong>不是 bug</strong>——那就是上面的算术，而解法是把 <span class="arithmatex">\(k\)</span> 做成负载的函数。</p>
+<hr />
+<h2 id="_4">第四部分：草稿方法<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">方法</th>
+<th style="text-align: left;">草稿从哪来</th>
+<th style="text-align: right;">典型 <span class="arithmatex">\(\alpha\)</span></th>
+<th style="text-align: right;">代价 <span class="arithmatex">\(c\)</span></th>
+<th style="text-align: left;">额外显存</th>
+<th style="text-align: left;">最适合</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>独立草稿模型</strong></td>
+<td style="text-align: left;">同族的一个小模型</td>
+<td style="text-align: right;">0.6–0.8</td>
+<td style="text-align: right;">0.08–0.15</td>
+<td style="text-align: left;">完整模型 + 它的 KV</td>
+<td style="text-align: left;">任意流量；需要匹配的 tokenizer</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>N-gram / prompt lookup</strong></td>
+<td style="text-align: left;">把最近若干 token 与 prompt 匹配，提出后续</td>
+<td style="text-align: right;">0.1–0.8，极度依赖流量</td>
+<td style="text-align: right;"><strong>约 0</strong></td>
+<td style="text-align: left;">无</td>
+<td style="text-align: left;">摘要、编辑、RAG、代码补全——任何从输入抄内容的场景</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Medusa</strong></td>
+<td style="text-align: left;">目标模型上的额外 head，预测 <span class="arithmatex">\(t{+}2, t{+}3, \dots\)</span></td>
+<td style="text-align: right;">0.5–0.7</td>
+<td style="text-align: right;">约 0.05</td>
+<td style="text-align: left;">小 head</td>
+<td style="text-align: left;">没有现成草稿模型时</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>EAGLE / EAGLE-2/3</strong></td>
+<td style="text-align: left;">在目标模型<strong>隐状态特征</strong>（而不只是 token）上自回归的 head</td>
+<td style="text-align: right;"><strong>0.7–0.85</strong></td>
+<td style="text-align: right;">约 0.05</td>
+<td style="text-align: left;">一个小 head</td>
+<td style="text-align: left;">目前「接受率/成本」最优</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>MTP（原生）</strong></td>
+<td style="text-align: left;">训练进模型里的多 token 预测模块</td>
+<td style="text-align: right;">0.8+</td>
+<td style="text-align: right;">约 0.03</td>
+<td style="text-align: left;">内建</td>
+<td style="text-align: left;">DeepSeek-V3 级模型</td>
+</tr>
+</tbody>
+</table>
+<h3 id="eagle">EAGLE 为什么接受率更高<a class="headerlink" href="#eagle" title="Permanent link">&para;</a></h3>
+<p>值得能解释，因为它揭示了接受率究竟取决于什么。独立草稿模型只看得到 token 序列，所以它的不确定性和目标模型的不确定性<strong>不相关</strong>。EAGLE 的 head 跑在目标模型自己的<strong>隐状态</strong>上——目标模型内部表示的一层——所以它几乎是用目标模型将要使用的同一份信息在起草。以草稿模型零头的代价换来更高的 <span class="arithmatex">\(\alpha\)</span>——而由于 <span class="arithmatex">\(\alpha\)</span> 决定了 <span class="arithmatex">\(1/(1-\alpha)\)</span> 的天花板，把它从 0.7 提到 0.8，天花板就从 3.3× 抬到 5×。</p>
+<h3 id="n-gram">N-gram：免费，有时收益巨大<a class="headerlink" href="#n-gram" title="Permanent link">&para;</a></h3>
+<p>Prompt lookup 值得强调，因为它的代价确实是<strong>零</strong>——一次字符串匹配，根本没有模型——而在对的流量上 <span class="arithmatex">\(\alpha\)</span> 非常高。对「按这些改动重写这份文档」，大多数输出 token 是从输入逐字抄来的，查表能把它们提对。而在开放式创意生成上它几乎提不出什么，也几乎不花什么。<strong>在任何编辑、摘要或代码补全负载上，它是期望价值最高的第一件该试的事。</strong></p>
+<h3 id="_5">树状投机<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h3>
+<p>不是一条 <span class="arithmatex">\(k\)</span> 长的草稿链，而是提出一<strong>棵</strong>候选延续树，用树状注意力掩码在一次 forward 里验证所有分支。在目标模型 forward 次数相同的前提下，期望接受 token 数上升，因为深度 2 处的拒绝可以被兄弟分支救回来。代价是每次 verify 的 token 更多——更多计算，而计算恰恰是投机原本当作免费资源在利用的东西。所以树状投机是同一笔交易的、更加分区间的版本：小 batch 下极好，大 batch 下第一个该关掉。</p>
+<hr />
+<h2 id="_6">第五部分：实操<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
+<div class="highlight"><pre><span></span><code><span class="c1"># N-gram / prompt lookup——零成本起草，编辑类流量上第一个该试的。</span>
+vllm<span class="w"> </span>serve<span class="w"> </span>meta-llama/Llama-3.1-70B-Instruct<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--speculative-config<span class="w"> </span><span class="s1">&#39;{&quot;method&quot;:&quot;ngram&quot;,&quot;num_speculative_tokens&quot;:4,</span>
+<span class="s1">                         &quot;prompt_lookup_max&quot;:8,&quot;prompt_lookup_min&quot;:3}&#39;</span>
+
+<span class="c1"># EAGLE 式 head。</span>
+vllm<span class="w"> </span>serve<span class="w"> </span>meta-llama/Llama-3.1-8B-Instruct<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--speculative-config<span class="w"> </span><span class="s1">&#39;{&quot;method&quot;:&quot;eagle&quot;,&quot;model&quot;:&quot;yuhuili/EAGLE-LLaMA3.1-Instruct-8B&quot;,</span>
+<span class="s1">                         &quot;num_speculative_tokens&quot;:4}&#39;</span>
+
+<span class="c1"># 决定这一切到底有没有用的那个指标。</span>
+curl<span class="w"> </span>-s<span class="w"> </span>localhost:8000/metrics<span class="w"> </span><span class="p">|</span><span class="w"> </span>grep<span class="w"> </span>spec_decode
+<span class="c1"># 接受率 = num_accepted_tokens_total / num_draft_tokens_total</span>
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">关注点</th>
+<th style="text-align: left;">文件</th>
+<th style="text-align: left;">符号</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">投机配置与校验</td>
+<td style="text-align: left;"><code>vllm/config.py</code></td>
+<td style="text-align: left;"><code>SpeculativeConfig</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">N-gram 提议器</td>
+<td style="text-align: left;"><code>vllm/v1/spec_decode/ngram_proposer.py</code></td>
+<td style="text-align: left;"><code>NgramProposer.propose</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">EAGLE 草稿 head</td>
+<td style="text-align: left;"><code>vllm/v1/spec_decode/eagle.py</code></td>
+<td style="text-align: left;"><code>EagleProposer</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">接受率统计</td>
+<td style="text-align: left;"><code>vllm/v1/spec_decode/metrics.py</code></td>
+<td style="text-align: left;"><code>SpecDecodingStats</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">拒绝采样</td>
+<td style="text-align: left;"><code>vllm/v1/sample/rejection_sampler.py</code></td>
+<td style="text-align: left;"><code>RejectionSampler</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>任何改动前后都要测接受率。</strong> 它是决定这个特性有没有在帮忙的唯一数字，它依赖流量，而且记录起来很便宜。一个开着投机却不追踪 <span class="arithmatex">\(\alpha\)</span> 的部署，根本不知道自己是不是在白花钱。</p>
+<div class="admonition quote">
+<p class="admonition-title">把这段说出来</p>
+<p>投机解码之所以有效，<strong>正是因为</strong> decode 是 memory-bound 的。对 <span class="arithmatex">\(k+1\)</span> 个 token 的一次验证，读取的权重和 KV cache 与一个单 token 的 decode step <strong>完全相同</strong>，所以多出来的 FLOPs 出自 batch 32 时闲置的那约 89% 的芯片——它把富余算术换成了 token。每次 verify 的期望 token 数是 <span class="arithmatex">\((1-\alpha^{k+1})/(1-\alpha)\)</span>，上限 <span class="arithmatex">\(1/(1-\alpha)\)</span>，所以是接受率决定天花板、草稿长度只是逼近它：<span class="arithmatex">\(\alpha = 0.8\)</span>、<span class="arithmatex">\(k = 4\)</span> 时是每次 3.36 个 token，扣掉 5% 的草稿成本后约 2.8×。它失效于这一步变成 compute-bound 之时，那需要 <span class="arithmatex">\(B(k+1)\)</span> 越过 ridge point——短上下文下大约在 batch 63，但在 2K 及以上基本永不发生，因为 KV 流量让这一步保持 memory-bound，而投机连这份读取也一并摊薄了。生产上的侵蚀来自「草稿代价随 batch 增长」和「含 prefill 的步本来就 compute-bound」，这就是为什么引擎要让 <span class="arithmatex">\(k\)</span> 随负载自适应。</p>
+</div>
+<hr />
+<h2 id="_7">常见追问<a class="headerlink" href="#_7" title="Permanent link">&para;</a></h2>
+<p><strong>1. 投机解码究竟为什么有效？它不是在做更多总工作量吗？</strong>
+是的，而这正是要点。它在读取<strong>完全相同</strong>字节数的前提下把算术量做到最多 5 倍，而 decode 受制于字节而非算术——batch 32 时 H100 只用掉约 11% 的 FLOPs。投机把闲置算术换成了 token。在一个 compute-bound 的负载上，同样的技巧就是纯亏——这也是为什么它是一项 decode 技术，永远不是 prefill 技术。</p>
+<p><strong>2. 算一下「4 个草稿 token、80% 接受率、草稿代价是目标的 5%」的加速。</strong>
+每次 verify 的期望 token 数是 <span class="arithmatex">\((1 - 0.8^5)/(1 - 0.8) = (1 - 0.328)/0.2 = 3.36\)</span>。以目标步为单位的每次 verify 总代价是 <span class="arithmatex">\(1 + 4 \times 0.05 = 1.2\)</span>。加速 <span class="arithmatex">\(= 3.36/1.2 = 2.8\times\)</span>。同时值得指出天花板：<span class="arithmatex">\(1/(1-0.8) = 5\times\)</span>，所以哪怕草稿无限长也超不过 5×，而 <span class="arithmatex">\(k=4\)</span> 已经拿到了可得部分的三分之二。</p>
+<p><strong>3. 投机解码什么时候不再划算？</strong>
+当 verify 步变成 compute-bound，也就是把 KV 流量计入后 <span class="arithmatex">\(B(k+1)\)</span> 越过 ridge point 时。对 H100 上的 8B 模型、<span class="arithmatex">\(k=4\)</span>：128 token 上下文时约在 batch 63，512 时约 78，而在 2K 及以上实际上永不发生——因为 KV 流量让这一步保持 memory-bound。生产上现实的侵蚀来得更早：草稿有自己的 KV cache，所以草稿代价随 batch 增长；而在满载服务器上大多数步含有 prefill token、本来就是 compute-bound 的。工程上的答案是让 <span class="arithmatex">\(k\)</span> 随负载下降的自适应策略。</p>
+<p><strong>4. 投机解码会改变输出分布吗？</strong>
+不会，而且是可证明的。改进的拒绝采样以 <span class="arithmatex">\(\min(1, p/q)\)</span> 的概率接受草稿 token，拒绝时从归一化的 <span class="arithmatex">\(\max(0, p - q)\)</span> 重采样；两者复合产出的样本精确服从目标分布。差的草稿会降低接受率因而降低加速，但绝不会降低质量。这就是为什么投机可以不做质量评测就上线，而量化不行。</p>
+<p><strong>5. 草稿模型、Medusa 还是 EAGLE？</strong>
+多数情况选 EAGLE：它的 head 跑在目标模型自己的隐状态上而不只是 token 上，所以它的不确定性与目标相关，能在草稿模型约 5% 的代价下给到约 0.8 的接受率。Medusa 的各个 head 预测彼此独立的未来位置，接受率随深度退化。独立草稿模型是没有现成 head 时的退路，需要匹配的 tokenizer 和它自己的 KV cache，这会让 <span class="arithmatex">\(c\)</span> 随 batch 增长。在编辑、摘要或 RAG 流量上，先试 n-gram 查表——它免费，而且可能赢过以上全部。</p>
+<p><strong>6. 我们的接受率是 45%。你会做什么？</strong>
+先确认草稿和目标是否真的对齐：tokenizer 不匹配、指令微调不同、或草稿来自另一个模型族，都会正好产生这个结果。然后看流量——开放式创意生成 45% 是正常的，而代码或结构化输出该更高，所以答案可能是「这个负载不是投机的候选」。<span class="arithmatex">\(\alpha = 0.45\)</span> 时天花板是 <span class="arithmatex">\(1/0.55 = 1.8\times\)</span>，扣掉草稿成本后现实收益不到 1.5×，所以只要草稿代价超过目标的约 10%，你就接近盈亏平衡了。要么换成 EAGLE，要么把 <span class="arithmatex">\(k\)</span> 缩到 2，要么关掉。</p>
+<p><strong>7. 为什么更长的草稿不总是更好？</strong>
+两个原因。期望 token 数在 <span class="arithmatex">\(1/(1-\alpha)\)</span> 处饱和，所以每多一个草稿 token 的贡献是 <span class="arithmatex">\(\alpha^{k+1}\)</span>——几何递减——却要付一整个草稿步的代价。而且 verify 那一次要携带 <span class="arithmatex">\(B(k+1)\)</span> 个 token，所以更长的草稿会更早把这一步推向 compute-bound：2K 上下文下 <span class="arithmatex">\(k=4\)</span> 基本永远保持 memory-bound，而 <span class="arithmatex">\(k=7\)</span> 大约在 batch 97 处越线。因此最优 <span class="arithmatex">\(k\)</span> 随接受率上升、随 batch size 下降。</p>
+<p><strong>8. 投机在低 QPS 时有帮助、高 QPS 时有害。这是 bug 吗？</strong>
+不是，这就是那套算术。低 QPS 时 batch 小、这一步深度 memory-bound、闲置 FLOPs 是免费的。高 QPS 时 batch 大、大多数步含 prefill chunk 因而 compute-bound，同时草稿模型自身的访存流量也随 batch 涨上来了——于是投机变成在<strong>挤占</strong>真实工作，而不是在填补闲置容量。正确的应对是让它随负载自适应：batch 上升时缩小 <span class="arithmatex">\(k\)</span>、超过阈值就关闭——这也正是生产引擎的做法。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

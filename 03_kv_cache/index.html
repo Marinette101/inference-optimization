@@ -1,0 +1,2300 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU">
+      
+      
+        <meta name="author" content="linghuanym">
+      
+      
+        <link rel="canonical" href="https://marinette101.github.io/inference-optimization/03_kv_cache/">
+      
+      
+        <link rel="prev" href="../02_batching/">
+      
+      
+        <link rel="next" href="../04_diagnostic_playbook/">
+      
+      
+        
+          <link rel="alternate" href="./" hreflang="en">
+        
+          <link rel="alternate" href="../zh/03_kv_cache/" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Note 3 - KV Cache - The Real Capacity Constraint - LLM Inference Performance & Cost Optimization</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/custom.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#note-3-kv-cache-the-real-capacity-constraint" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="LLM Inference Performance &amp; Cost Optimization" class="md-header__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            LLM Inference Performance & Cost Optimization
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Note 3 - KV Cache - The Real Capacity Constraint
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh/03_kv_cache/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="LLM Inference Performance &amp; Cost Optimization" class="md-nav__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    LLM Inference Performance & Cost Optimization
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Problem Statement & Curriculum
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_prefill_vs_decode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 1 - Prefill vs Decode - Two Different Machines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_batching/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 2 - Batching - The Throughput/Latency Surface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 3 - KV Cache - The Real Capacity Constraint
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 3 - KV Cache - The Real Capacity Constraint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#part-1-the-size-formula-derived" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 1: The Size Formula, Derived
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 1: The Size Formula, Derived">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11-where-the-bytes-come-from" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 Where the Bytes Come From
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12-applied-to-real-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 Applied to Real Models
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#13-per-sequence-in-units-you-can-feel" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.3 Per-Sequence, in Units You Can Feel
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-2-computing-max-concurrency" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 2: Computing Max Concurrency
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 2: Computing Max Concurrency">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-the-memory-budget" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 The Memory Budget
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-max-concurrency" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 Max Concurrency
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-which-ceiling-actually-binds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 Which Ceiling Actually Binds?
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-3-fragmentation-and-pagedattention" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 3: Fragmentation and PagedAttention
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 3: Fragmentation and PagedAttention">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-the-problem-paged-memory-solves" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 The Problem Paged Memory Solves
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-the-mechanism" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 The Mechanism
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-where-it-lives-in-vllm-v1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 Where It Lives in vLLM V1
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-4-prefix-caching" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 4: Prefix Caching
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 4: Prefix Caching">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41-the-mechanism" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 The Mechanism
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42-what-it-buys-quantified" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 What It Buys, Quantified
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43-the-exception-when-sharing-does-help-decode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 The Exception: When Sharing Does Help Decode
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-5-architectural-kv-reduction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 5: Architectural KV Reduction
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 5: Architectural KV Reduction">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-mqa-and-gqa" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 MQA and GQA
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-sliding-window-and-hybrid-attention" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 Sliding-Window and Hybrid Attention
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-mla-compress-the-cache-not-the-heads" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 MLA: Compress the Cache, Not the Heads
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#54-kv-quantization-the-serving-time-lever" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.4 KV Quantization: The Serving-Time Lever
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-6-what-the-context-window-axis-of-my-benchmark-actually-did" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 6: What the Context-Window Axis of My Benchmark Actually Did
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 6: What the Context-Window Axis of My Benchmark Actually Did">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61-the-caveat-configured-context-is-not-consumed-context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 The Caveat: Configured Context Is Not Consumed Context
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62-if-prompt-length-had-scaled-with-the-configured-window" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 If Prompt Length Had Scaled With the Configured Window
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#63-the-measurement-that-would-have-settled-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.3 The Measurement That Would Have Settled It
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-follow-up-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common Follow-Up Questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../04_diagnostic_playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 4 - The Diagnostic Playbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../05_quantization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 5 - Quantization - What Each Kind Actually Buys
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../06_attention_kernels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 6 - Attention Kernels - FlashAttention and Online Softmax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../07_parallelism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 7 - Parallelism for Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../08_speculative_decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 8 - Speculative Decoding
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../09_confidential_computing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 9 - Confidential Computing Overhead
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../10_disaggregated_serving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 10 - Disaggregated Prefill/Decode Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../11_cost_modeling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 11 - Cost Modeling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../12_hands_on_lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 12 - The Hands-On Lab
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_numbers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix A - Numbers You Should Know Cold
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_interview_checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix B - Interview Readiness Checklist
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_reading_list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix C - Primary Source Reading List
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#part-1-the-size-formula-derived" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 1: The Size Formula, Derived
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 1: The Size Formula, Derived">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11-where-the-bytes-come-from" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 Where the Bytes Come From
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12-applied-to-real-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 Applied to Real Models
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#13-per-sequence-in-units-you-can-feel" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.3 Per-Sequence, in Units You Can Feel
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-2-computing-max-concurrency" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 2: Computing Max Concurrency
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 2: Computing Max Concurrency">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-the-memory-budget" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 The Memory Budget
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-max-concurrency" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 Max Concurrency
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-which-ceiling-actually-binds" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 Which Ceiling Actually Binds?
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-3-fragmentation-and-pagedattention" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 3: Fragmentation and PagedAttention
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 3: Fragmentation and PagedAttention">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-the-problem-paged-memory-solves" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 The Problem Paged Memory Solves
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-the-mechanism" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 The Mechanism
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-where-it-lives-in-vllm-v1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 Where It Lives in vLLM V1
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-4-prefix-caching" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 4: Prefix Caching
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 4: Prefix Caching">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41-the-mechanism" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 The Mechanism
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42-what-it-buys-quantified" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 What It Buys, Quantified
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43-the-exception-when-sharing-does-help-decode" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 The Exception: When Sharing Does Help Decode
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-5-architectural-kv-reduction" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 5: Architectural KV Reduction
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 5: Architectural KV Reduction">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-mqa-and-gqa" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 MQA and GQA
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-sliding-window-and-hybrid-attention" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 Sliding-Window and Hybrid Attention
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-mla-compress-the-cache-not-the-heads" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 MLA: Compress the Cache, Not the Heads
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#54-kv-quantization-the-serving-time-lever" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.4 KV Quantization: The Serving-Time Lever
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-6-what-the-context-window-axis-of-my-benchmark-actually-did" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 6: What the Context-Window Axis of My Benchmark Actually Did
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 6: What the Context-Window Axis of My Benchmark Actually Did">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#61-the-caveat-configured-context-is-not-consumed-context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.1 The Caveat: Configured Context Is Not Consumed Context
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#62-if-prompt-length-had-scaled-with-the-configured-window" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.2 If Prompt Length Had Scaled With the Configured Window
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#63-the-measurement-that-would-have-settled-it" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6.3 The Measurement That Would Have Settled It
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-follow-up-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common Follow-Up Questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="note-3-kv-cache-the-real-capacity-constraint">Note 3: KV Cache — The Real Capacity Constraint<a class="headerlink" href="#note-3-kv-cache-the-real-capacity-constraint" title="Permanent link">&para;</a></h1>
+<p>Ask "how many concurrent requests can this GPU serve?" and the answer is almost never about the
+weights. Weights are a fixed, one-time cost. <strong>The KV cache is the variable cost, it is paid per
+sequence per token, and it is what actually runs out.</strong> On an 80 GB H100 running an 8B model, the
+weights take 20% of the memory and the KV cache takes essentially all of the rest — so every
+capacity question, every concurrency ceiling, and most of the long-context story is KV arithmetic.</p>
+<p>This note derives <strong>the size formula</strong>, applies it to <strong>real models</strong>, computes <strong>max concurrency</strong>
+as an explicit procedure, explains <strong>fragmentation and PagedAttention</strong>, covers <strong>prefix caching</strong>,
+puts numbers on <strong>MQA / GQA / MLA / sliding window</strong>, and closes by quantifying what the
+<strong>context-window axis of my own benchmark grid</strong> was actually doing.</p>
+<div class="admonition info">
+<p class="admonition-title">Provenance</p>
+<p>Model dimensions from published <code>config.json</code> files. Block-manager description follows vLLM
+<strong>V1</strong> (<code>vllm/v1/core/</code>), v0.9–v0.10 layout. Memory-budget arithmetic assumes vLLM's default
+<code>gpu_memory_utilization = 0.90</code>.</p>
+</div>
+<hr />
+<h2 id="part-1-the-size-formula-derived">Part 1: The Size Formula, Derived<a class="headerlink" href="#part-1-the-size-formula-derived" title="Permanent link">&para;</a></h2>
+<h3 id="11-where-the-bytes-come-from">1.1 Where the Bytes Come From<a class="headerlink" href="#11-where-the-bytes-come-from" title="Permanent link">&para;</a></h3>
+<p>During decode, attention at layer <span class="arithmatex">\(\ell\)</span> needs the K and V vectors for <strong>every previous position</strong>.
+Recomputing them would cost a full prefill per token, so they are cached. For one token at one
+layer, the cache holds:</p>
+<ul>
+<li>one K vector of <span class="arithmatex">\(n_{\text{kv heads}} \times d_{\text{head}}\)</span> elements,</li>
+<li>one V vector of the same size.</li>
+</ul>
+<p>Multiply through by layers, tokens, sequences and bytes per element:</p>
+<div class="arithmatex">\[
+\boxed{\;\text{KV bytes} = 2 \cdot n_{\text{layers}} \cdot n_{\text{kv heads}} \cdot d_{\text{head}} \cdot b \cdot S \cdot B\;}
+\]</div>
+<p>The leading 2 is K-and-V; <span class="arithmatex">\(b\)</span> is bytes per element (2 for bf16/fp16, 1 for fp8). Everything except
+<span class="arithmatex">\(S\)</span> and <span class="arithmatex">\(B\)</span> is a property of the architecture, so it is convenient to collapse it into a single
+per-token constant:</p>
+<div class="arithmatex">\[
+\text{KV}_{\text{tok}} = 2 \cdot n_{\text{layers}} \cdot n_{\text{kv heads}} \cdot d_{\text{head}} \cdot b
+\]</div>
+<p><strong>This is the number to memorize per model.</strong> Everything downstream — concurrency, ITL, cost per
+token at long context — is <span class="arithmatex">\(\text{KV}_{\text{tok}}\)</span> multiplied by something.</p>
+<div class="admonition note">
+<p class="admonition-title">Two things the formula deliberately omits</p>
+<p>It uses <span class="arithmatex">\(n_{\text{kv heads}}\)</span>, not <span class="arithmatex">\(n_{\text{heads}}\)</span> — that distinction <em>is</em> GQA, and getting
+it wrong inflates Llama 3 70B's KV by 8×. And it does not depend on the hidden size <span class="arithmatex">\(d\)</span> except
+through <span class="arithmatex">\(n_{\text{kv heads}} \times d_{\text{head}}\)</span>, which for GQA models is much smaller than
+<span class="arithmatex">\(d\)</span>. For Llama 3 70B, <span class="arithmatex">\(d = 8192\)</span> but <span class="arithmatex">\(n_{\text{kv}} \cdot d_{\text{head}} = 1024\)</span>.</p>
+</div>
+<h3 id="12-applied-to-real-models">1.2 Applied to Real Models<a class="headerlink" href="#12-applied-to-real-models" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Model</th>
+<th style="text-align: right;">Layers</th>
+<th style="text-align: right;">KV heads</th>
+<th style="text-align: right;"><span class="arithmatex">\(d_{\text{head}}\)</span></th>
+<th style="text-align: right;"><strong><span class="arithmatex">\(\text{KV}_{\text{tok}}\)</span> (bf16)</strong></th>
+<th style="text-align: right;">vs. MHA equivalent</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Llama 2 7B (MHA)</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;"><strong>512 KiB</strong></td>
+<td style="text-align: right;">1× (baseline)</td>
+</tr>
+<tr>
+<td style="text-align: left;">Llama 3 8B (GQA-4)</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;"><strong>128 KiB</strong></td>
+<td style="text-align: right;">4× smaller</td>
+</tr>
+<tr>
+<td style="text-align: left;">Llama 3 70B (GQA-8)</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;"><strong>320 KiB</strong></td>
+<td style="text-align: right;">8× smaller</td>
+</tr>
+<tr>
+<td style="text-align: left;">Hypothetical 70B with MHA</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">2,560 KiB</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td style="text-align: left;">Mistral 7B (GQA-4, SWA 4096)</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">128 KiB, <strong>capped at 4,096 tokens</strong></td>
+<td style="text-align: right;">4× + capped</td>
+</tr>
+<tr>
+<td style="text-align: left;">DeepSeek-V3 (MLA)</td>
+<td style="text-align: right;">61</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">512 + 64 latent</td>
+<td style="text-align: right;"><strong>~69 KiB</strong></td>
+<td style="text-align: right;">~57× smaller than its MHA equivalent</td>
+</tr>
+</tbody>
+</table>
+<p>The DeepSeek row is the one that reframes the subject. A <strong>671B-parameter</strong> model has a <em>smaller</em>
+per-token KV cache than an 8B Llama. Architecture beats scale here by a wide margin, which is why
+MLA is the single most consequential inference-oriented architecture change of recent years
+(<a href="#53-mla-compress-the-cache-not-the-heads">§5.3</a>).</p>
+<h3 id="13-per-sequence-in-units-you-can-feel">1.3 Per-Sequence, in Units You Can Feel<a class="headerlink" href="#13-per-sequence-in-units-you-can-feel" title="Permanent link">&para;</a></h3>
+<p><span class="arithmatex">\(\text{KV}_{\text{tok}} \times S\)</span> for a single sequence:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Context <span class="arithmatex">\(S\)</span></th>
+<th style="text-align: right;">Llama 3 8B</th>
+<th style="text-align: right;">Llama 3 70B</th>
+<th style="text-align: right;">DeepSeek-V3 (MLA)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1,024</td>
+<td style="text-align: right;">128 MiB</td>
+<td style="text-align: right;">320 MiB</td>
+<td style="text-align: right;">69 MiB</td>
+</tr>
+<tr>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;">512 MiB</td>
+<td style="text-align: right;">1.25 GiB</td>
+<td style="text-align: right;">275 MiB</td>
+</tr>
+<tr>
+<td style="text-align: right;">8,192</td>
+<td style="text-align: right;"><strong>1.0 GiB</strong></td>
+<td style="text-align: right;"><strong>2.5 GiB</strong></td>
+<td style="text-align: right;">550 MiB</td>
+</tr>
+<tr>
+<td style="text-align: right;">32,768</td>
+<td style="text-align: right;">4.0 GiB</td>
+<td style="text-align: right;">10 GiB</td>
+<td style="text-align: right;">2.2 GiB</td>
+</tr>
+<tr>
+<td style="text-align: right;">131,072</td>
+<td style="text-align: right;">16 GiB</td>
+<td style="text-align: right;">40 GiB</td>
+<td style="text-align: right;">8.6 GiB</td>
+</tr>
+</tbody>
+</table>
+<p><strong>One Llama 3 70B request at 128K context needs 40 GiB of KV cache</strong> — half of an H100's entire
+memory, for a single user. That number, more than any other in these notes, explains why long
+context is priced the way it is.</p>
+<hr />
+<h2 id="part-2-computing-max-concurrency">Part 2: Computing Max Concurrency<a class="headerlink" href="#part-2-computing-max-concurrency" title="Permanent link">&para;</a></h2>
+<h3 id="21-the-memory-budget">2.1 The Memory Budget<a class="headerlink" href="#21-the-memory-budget" title="Permanent link">&para;</a></h3>
+<p>vLLM's startup accounting, which is representative of every engine:</p>
+<div class="arithmatex">\[
+\text{KV budget} = \underbrace{u \cdot M_{\text{HBM}}}_{\text{allowed}} - \underbrace{P \cdot w}_{\text{weights}} - \underbrace{R}_{\substack{\text{activations, CUDA graphs,}\\ \text{NCCL buffers, fragmentation}}}
+\]</div>
+<p>with <span class="arithmatex">\(u\)</span> = <code>--gpu-memory-utilization</code> (default 0.90) and <span class="arithmatex">\(R\)</span> typically 1–3 GB per GPU, larger with
+CUDA graphs enabled and with high <code>max_num_batched_tokens</code>.</p>
+<p><strong>Worked: Llama 3 8B on one 80 GB H100</strong></p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Term</th>
+<th style="text-align: right;">Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">HBM</td>
+<td style="text-align: right;">80.0 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">× 0.90 utilization</td>
+<td style="text-align: right;">72.0 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">− weights (bf16)</td>
+<td style="text-align: right;">− 16.1 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">− activations / graphs / NCCL</td>
+<td style="text-align: right;">− ~1.5 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>= KV budget</strong></td>
+<td style="text-align: right;"><strong>≈ 54.4 GB</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Worked: Llama 3 70B on 8 × H100 (TP=8)</strong></p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Term</th>
+<th style="text-align: right;">Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Aggregate HBM</td>
+<td style="text-align: right;">640 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">× 0.90</td>
+<td style="text-align: right;">576 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">− weights</td>
+<td style="text-align: right;">− 141.2 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">− activations / graphs / NCCL (×8)</td>
+<td style="text-align: right;">− ~12 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>= KV budget</strong></td>
+<td style="text-align: right;"><strong>≈ 423 GB</strong></td>
+</tr>
+</tbody>
+</table>
+<h3 id="22-max-concurrency">2.2 Max Concurrency<a class="headerlink" href="#22-max-concurrency" title="Permanent link">&para;</a></h3>
+<div class="arithmatex">\[
+B_{\max} = \left\lfloor \frac{\text{KV budget}}{\text{KV}_{\text{tok}} \times S} \right\rfloor
+\]</div>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Context <span class="arithmatex">\(S\)</span></th>
+<th style="text-align: right;"><strong>8B on 1×H100</strong> (54.4 GB)</th>
+<th style="text-align: right;"><strong>70B on 8×H100</strong> (423 GB)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1,024</td>
+<td style="text-align: right;">405</td>
+<td style="text-align: right;">1,260</td>
+</tr>
+<tr>
+<td style="text-align: right;">2,048</td>
+<td style="text-align: right;">202</td>
+<td style="text-align: right;">630</td>
+</tr>
+<tr>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;">101</td>
+<td style="text-align: right;">315</td>
+</tr>
+<tr>
+<td style="text-align: right;">8,192</td>
+<td style="text-align: right;"><strong>50</strong></td>
+<td style="text-align: right;"><strong>157</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">32,768</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">39</td>
+</tr>
+<tr>
+<td style="text-align: right;">131,072</td>
+<td style="text-align: right;"><strong>3</strong></td>
+<td style="text-align: right;"><strong>9</strong></td>
+</tr>
+</tbody>
+</table>
+<div class="admonition tip">
+<p class="admonition-title">The four-step sizing procedure — do this out loud</p>
+<p>Given "model X on hardware Y, how many concurrent requests at context Z?":
+<strong>(1)</strong> <span class="arithmatex">\(\text{KV}_{\text{tok}} = 2 \cdot n_L \cdot n_{\text{kv}} \cdot d_{\text{head}} \cdot b\)</span>.
+<strong>(2)</strong> Budget <span class="arithmatex">\(= 0.9 M_{\text{HBM}} - Pw - R\)</span>.
+<strong>(3)</strong> <span class="arithmatex">\(B_{\max} = \text{budget} / (\text{KV}_{\text{tok}} \cdot Z)\)</span>.
+<strong>(4)</strong> Sanity-check against the <em>other</em> two ceilings: <code>max_num_seqs</code>, and the batch size at
+which ITL breaches your SLO (Note 2 §2.1). The binding constraint is the smallest of the three,
+and naming which one binds is the actual answer.</p>
+</div>
+<h3 id="23-which-ceiling-actually-binds">2.3 Which Ceiling Actually Binds?<a class="headerlink" href="#23-which-ceiling-actually-binds" title="Permanent link">&para;</a></h3>
+<p>Three ceilings compete, and the interesting deployments are the ones where the binding constraint
+is not the obvious one:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Scenario</th>
+<th style="text-align: right;">KV ceiling</th>
+<th style="text-align: right;"><code>max_num_seqs</code></th>
+<th style="text-align: right;">ITL SLO ceiling</th>
+<th style="text-align: left;">Binds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">8B, 2K context, throughput job</td>
+<td style="text-align: right;">202</td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: left;"><strong>KV</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">8B, 2K context, 20 ms ITL SLO</td>
+<td style="text-align: right;">202</td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">~110</td>
+<td style="text-align: left;"><strong>SLO</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">8B, 128K context</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">~50</td>
+<td style="text-align: left;"><strong>KV, brutally</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">70B, 8K, 30 ms ITL SLO</td>
+<td style="text-align: right;">157</td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">~90</td>
+<td style="text-align: left;"><strong>SLO</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">8B, 512 context, default config</td>
+<td style="text-align: right;">811</td>
+<td style="text-align: right;"><strong>256</strong></td>
+<td style="text-align: right;">~400</td>
+<td style="text-align: left;"><strong><code>max_num_seqs</code></strong></td>
+</tr>
+</tbody>
+</table>
+<p>The last row is a real and common misconfiguration: on short-prompt traffic the engine leaves half
+the GPU's capacity unused because a default sequence cap binds before memory does. It is the
+cheapest performance win in the entire note and the first thing to check on a short-prompt
+deployment.</p>
+<hr />
+<h2 id="part-3-fragmentation-and-pagedattention">Part 3: Fragmentation and PagedAttention<a class="headerlink" href="#part-3-fragmentation-and-pagedattention" title="Permanent link">&para;</a></h2>
+<h3 id="31-the-problem-paged-memory-solves">3.1 The Problem Paged Memory Solves<a class="headerlink" href="#31-the-problem-paged-memory-solves" title="Permanent link">&para;</a></h3>
+<p>Before vLLM, engines reserved a contiguous buffer of <code>max_model_len</code> tokens per sequence at
+admission, because attention kernels required contiguous KV. The waste is threefold:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Waste type</th>
+<th style="text-align: left;">Cause</th>
+<th style="text-align: right;">Magnitude for a 2K-token request under a 32K limit</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Internal fragmentation</strong></td>
+<td style="text-align: left;">Reserved for the maximum, used for the actual</td>
+<td style="text-align: right;"><span class="arithmatex">\(1 - 2048/32768 =\)</span> <strong>94%</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Reservation waste</strong></td>
+<td style="text-align: left;">Slots reserved for tokens not yet generated</td>
+<td style="text-align: right;">Included above</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>External fragmentation</strong></td>
+<td style="text-align: left;">Contiguous buffers of differing sizes leave unusable gaps</td>
+<td style="text-align: right;">Additional, allocator-dependent</td>
+</tr>
+</tbody>
+</table>
+<p>The vLLM paper measured 60–80% of KV memory wasted in the systems of the day, and under 4% with
+paging. Restating that in Part 2's terms: <strong>paging roughly quadrupled achievable concurrency at no
+hardware cost</strong>, which is why it produced a step change rather than an incremental one.</p>
+<h3 id="32-the-mechanism">3.2 The Mechanism<a class="headerlink" href="#32-the-mechanism" title="Permanent link">&para;</a></h3>
+<p>Borrowed wholesale from virtual memory:</p>
+<pre class="mermaid"><code>flowchart LR
+    subgraph LOGICAL ["Sequence A · logical blocks"]
+        L0["blk 0&lt;br&gt;tok 0–15"] --&gt; L1["blk 1&lt;br&gt;tok 16–31"] --&gt; L2["blk 2&lt;br&gt;tok 32–47"]
+    end
+    subgraph TABLE ["Block table (per sequence)"]
+        T["0 → 91&lt;br&gt;1 → 12&lt;br&gt;2 → 47"]
+    end
+    subgraph PHYSICAL ["HBM · physical block pool (non-contiguous)"]
+        P12["phys 12"]
+        P47["phys 47"]
+        P91["phys 91"]
+        PF["… free list …"]
+    end
+    LOGICAL --&gt; TABLE
+    TABLE --&gt; PHYSICAL</code></pre>
+<ul>
+<li><strong>Block size</strong> is 16 tokens by default in vLLM. For Llama 3 8B one block is
+  <span class="arithmatex">\(16 \times 128\ \text{KiB} = 2\)</span> MiB; a 54.4 GB budget is ~26,000 blocks.</li>
+<li><strong>Internal fragmentation is bounded by one block per sequence</strong> — at most 15 wasted token slots,
+  i.e. <span class="arithmatex">\(\leq 2\)</span> MiB, i.e. <strong>under 0.8% at 2K context</strong>. This is the whole win, stated numerically.</li>
+<li><strong>The attention kernel takes the block table as an argument</strong> and gathers KV blocks by index
+  instead of striding through contiguous memory. That is the "PagedAttention" kernel; the cost is a
+  modest indirection overhead, historically ~5–15% versus a contiguous kernel, largely closed since
+  by FlashAttention-family kernels with paged support.</li>
+<li><strong>Blocks are reference-counted</strong>, which makes sharing free: parallel sampling, beam search and
+  prefix caching are all "point two block tables at the same physical block," with copy-on-write on
+  divergence.</li>
+</ul>
+<h3 id="33-where-it-lives-in-vllm-v1">3.3 Where It Lives in vLLM V1<a class="headerlink" href="#33-where-it-lives-in-vllm-v1" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Concern</th>
+<th style="text-align: left;">File</th>
+<th style="text-align: left;">Symbol</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Per-request allocation, block tables</td>
+<td style="text-align: left;"><code>vllm/v1/core/kv_cache_manager.py</code></td>
+<td style="text-align: left;"><code>KVCacheManager.allocate_slots</code>, <code>get_computed_blocks</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">The physical pool, free list, eviction</td>
+<td style="text-align: left;"><code>vllm/v1/core/block_pool.py</code></td>
+<td style="text-align: left;"><code>BlockPool</code>, <code>FreeKVCacheBlockQueue</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Block hashing for prefix reuse</td>
+<td style="text-align: left;"><code>vllm/v1/core/kv_cache_utils.py</code></td>
+<td style="text-align: left;"><code>hash_block_tokens</code>, <code>BlockHash</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Budget computation at startup</td>
+<td style="text-align: left;"><code>vllm/v1/worker/gpu_worker.py</code></td>
+<td style="text-align: left;"><code>determine_available_memory</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Paged attention kernel entry</td>
+<td style="text-align: left;"><code>vllm/v1/attention/backends/flash_attn.py</code></td>
+<td style="text-align: left;"><code>FlashAttentionImpl.forward</code></td>
+</tr>
+</tbody>
+</table>
+<p>Reading <code>allocate_slots</code> next to Note 2's scheduler excerpt is the single most clarifying pairing in
+these notes: it is the exact point where a capacity limit becomes a scheduling decision.</p>
+<hr />
+<h2 id="part-4-prefix-caching">Part 4: Prefix Caching<a class="headerlink" href="#part-4-prefix-caching" title="Permanent link">&para;</a></h2>
+<h3 id="41-the-mechanism">4.1 The Mechanism<a class="headerlink" href="#41-the-mechanism" title="Permanent link">&para;</a></h3>
+<p>If two requests share a prefix, they compute identical K and V for it. Prefix caching makes the
+second request reuse the first's blocks instead of recomputing them.</p>
+<p>The identity of a block is a hash chain, so that a block means "these tokens, in this position,
+after exactly this history":</p>
+<div class="arithmatex">\[
+h_i = \text{hash}(h_{i-1},\; \text{token ids in block } i,\; \text{extra keys})
+\]</div>
+<p><code>extra_keys</code> covers LoRA adapter id, multimodal inputs, cache salt — anything that changes the KV
+for identical token ids. Blocks are inserted into a hash table on completion, reference-counted
+while in use, and evicted <strong>LRU</strong> from the free queue when the pool is exhausted. Eviction is only
+of <em>unreferenced</em> blocks, so caching never causes preemption.</p>
+<h3 id="42-what-it-buys-quantified">4.2 What It Buys, Quantified<a class="headerlink" href="#42-what-it-buys-quantified" title="Permanent link">&para;</a></h3>
+<p>Prefix caching removes prefill work, and only prefill work:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Workload</th>
+<th style="text-align: right;">Shared prefix</th>
+<th style="text-align: right;">Total prompt</th>
+<th style="text-align: right;">TTFT reduction</th>
+<th style="text-align: left;">ITL change</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">System prompt + short query</td>
+<td style="text-align: right;">800</td>
+<td style="text-align: right;">1,000</td>
+<td style="text-align: right;">~80%</td>
+<td style="text-align: left;">none</td>
+</tr>
+<tr>
+<td style="text-align: left;">Few-shot classification</td>
+<td style="text-align: right;">3,000</td>
+<td style="text-align: right;">3,200</td>
+<td style="text-align: right;">~94%</td>
+<td style="text-align: left;">none</td>
+</tr>
+<tr>
+<td style="text-align: left;">Multi-turn chat, turn 5</td>
+<td style="text-align: right;">4,000</td>
+<td style="text-align: right;">4,300</td>
+<td style="text-align: right;">~93%</td>
+<td style="text-align: left;">none</td>
+</tr>
+<tr>
+<td style="text-align: left;">RAG with unique documents</td>
+<td style="text-align: right;">~0</td>
+<td style="text-align: right;">8,000</td>
+<td style="text-align: right;">~0%</td>
+<td style="text-align: left;">none</td>
+</tr>
+<tr>
+<td style="text-align: left;">Long doc + many questions</td>
+<td style="text-align: right;">30,000</td>
+<td style="text-align: right;">30,100</td>
+<td style="text-align: right;">~99.7%</td>
+<td style="text-align: left;">none</td>
+</tr>
+</tbody>
+</table>
+<p>The last two rows are the ones to have ready. <strong>Prefix caching is a traffic-shape optimization, not
+a model optimization.</strong> On multi-turn chat and agent workloads it is close to free money; on RAG
+with distinct retrieved chunks per query it does nothing, and the fix there is a different one
+(cache at the document level, or reorder the prompt so the shared part comes first — prefix caching
+matches from position 0, so a shared <em>suffix</em> is worthless).</p>
+<h3 id="43-the-exception-when-sharing-does-help-decode">4.3 The Exception: When Sharing Does Help Decode<a class="headerlink" href="#43-the-exception-when-sharing-does-help-decode" title="Permanent link">&para;</a></h3>
+<p>The "no ITL change" column has one important exception. If many sequences in a batch share a long
+prefix, a <strong>cascade / shared-prefix attention</strong> kernel can read the shared KV blocks <em>once</em> for the
+whole batch instead of once per sequence, then combine with each sequence's private suffix using
+the online-softmax merge from <a href="../06_attention_kernels/">Note 6</a>. That converts the shared portion of
+KV traffic from <span class="arithmatex">\(O(B \cdot S_{\text{shared}})\)</span> to <span class="arithmatex">\(O(S_{\text{shared}})\)</span> — a genuine decode
+bandwidth win, and the only mechanism in these notes that lets batching amortize KV traffic at all.
+It shows up in vLLM and SGLang as cascade attention / shared-prefix kernels, and is worth knowing
+about precisely because it is the exception to Principle 2.</p>
+<hr />
+<h2 id="part-5-architectural-kv-reduction">Part 5: Architectural KV Reduction<a class="headerlink" href="#part-5-architectural-kv-reduction" title="Permanent link">&para;</a></h2>
+<h3 id="51-mqa-and-gqa">5.1 MQA and GQA<a class="headerlink" href="#51-mqa-and-gqa" title="Permanent link">&para;</a></h3>
+<p>Multi-head attention gives every query head its own K and V. <strong>Multi-query attention</strong> (MQA) gives
+all heads a single shared KV head. <strong>Grouped-query attention</strong> (GQA) interpolates: <span class="arithmatex">\(n_{\text{kv}}\)</span>
+groups, each serving <span class="arithmatex">\(G = n_q / n_{\text{kv}}\)</span> query heads.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: right;">KV reduction vs. MHA</th>
+<th style="text-align: right;">Decode attention intensity</th>
+<th style="text-align: left;">Quality cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">MHA</td>
+<td style="text-align: right;">1×</td>
+<td style="text-align: right;">1 FLOP/byte</td>
+<td style="text-align: left;">baseline</td>
+</tr>
+<tr>
+<td style="text-align: left;">GQA-4 (Llama 3 8B)</td>
+<td style="text-align: right;">4×</td>
+<td style="text-align: right;">4</td>
+<td style="text-align: left;">Small; recovered with ~5% of pretraining compute of uptraining</td>
+</tr>
+<tr>
+<td style="text-align: left;">GQA-8 (Llama 3 70B)</td>
+<td style="text-align: right;">8×</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: left;">Small</td>
+</tr>
+<tr>
+<td style="text-align: left;">MQA</td>
+<td style="text-align: right;"><span class="arithmatex">\(n_q\)</span>× (32–64×)</td>
+<td style="text-align: right;">32–64</td>
+<td style="text-align: left;">Measurable degradation and training instability at scale — the reason GQA won</td>
+</tr>
+</tbody>
+</table>
+<p><strong>GQA is doing two jobs at once, and most explanations mention only the first.</strong> It reduces the KV
+<em>bytes</em> (capacity → more concurrency) and it raises decode attention's <em>arithmetic intensity</em>
+(bandwidth → faster steps), because <span class="arithmatex">\(G\)</span> query heads now share one KV read. Saying both is the
+difference between describing the feature and explaining it.</p>
+<h3 id="52-sliding-window-and-hybrid-attention">5.2 Sliding-Window and Hybrid Attention<a class="headerlink" href="#52-sliding-window-and-hybrid-attention" title="Permanent link">&para;</a></h3>
+<p>Mistral's sliding-window attention, and the local/global interleaving used in Gemma-family models,
+cap how far back a layer may attend. The consequence for the cache is categorical rather than
+proportional:</p>
+<div class="arithmatex">\[
+\text{KV bytes per sequence} = \text{KV}_{\text{tok}} \times \min(S,\, W)
+\]</div>
+<p><strong>Per-sequence KV becomes constant beyond the window.</strong> A 4,096-token window means a 128K-context
+request costs the same KV as a 4K one — a 32× reduction — at the cost of the model being unable to
+attend directly past the window in those layers. Hybrid designs interleave a few global layers with
+many local ones to keep long-range capability while making the <em>average</em> per-token KV small, which
+is why they are attractive for long-context serving specifically.</p>
+<h3 id="53-mla-compress-the-cache-not-the-heads">5.3 MLA: Compress the Cache, Not the Heads<a class="headerlink" href="#53-mla-compress-the-cache-not-the-heads" title="Permanent link">&para;</a></h3>
+<p>Multi-head latent attention (DeepSeek-V2/V3) caches a single low-rank latent <span class="arithmatex">\(c^{KV}\)</span> per token
+plus a small decoupled RoPE component, and reconstructs per-head K and V by projection at use time:</p>
+<div class="arithmatex">\[
+\text{KV}_{\text{tok}}^{\text{MLA}} = n_{\text{layers}} \cdot (d_{\text{latent}} + d_{\text{rope}}) \cdot b
+\]</div>
+<p>For DeepSeek-V3: <span class="arithmatex">\(61 \times (512 + 64) \times 2 = 70{,}272\)</span> bytes <span class="arithmatex">\(\approx 69\)</span> KiB/token, against
+roughly 3.8 MiB/token for the MHA-equivalent shape — about <strong>57×</strong>.</p>
+<p>Note the structural difference from GQA: there is no leading factor of 2, because a single latent
+replaces both K and V. And the second-order effect matters as much as the first: the projections
+that reconstruct K and V per head are extra FLOPs performed against a much smaller read, so
+<strong>MLA raises decode attention's arithmetic intensity by roughly two orders of magnitude</strong>, moving
+it from ~1 FLOP/byte toward the ridge point. MLA spends the FLOPs that Note 1 showed were idle
+anyway. That is the argument, and it is a considerably better one than "it saves memory."</p>
+<h3 id="54-kv-quantization-the-serving-time-lever">5.4 KV Quantization: The Serving-Time Lever<a class="headerlink" href="#54-kv-quantization-the-serving-time-lever" title="Permanent link">&para;</a></h3>
+<p>The architectural options above are chosen at pretraining time. The one you control at deployment
+is the cache dtype:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">KV dtype</th>
+<th style="text-align: right;">Bytes/element</th>
+<th style="text-align: right;">8B KV/token</th>
+<th style="text-align: right;">Concurrency at 8K</th>
+<th style="text-align: right;">Decode KV traffic</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">bf16/fp16</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">128 KiB</td>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">1×</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>fp8 (e4m3)</strong></td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">64 KiB</td>
+<td style="text-align: right;"><strong>101</strong></td>
+<td style="text-align: right;">0.5×</td>
+</tr>
+<tr>
+<td style="text-align: left;">int4 (grouped)</td>
+<td style="text-align: right;">0.5 + scales</td>
+<td style="text-align: right;">~36 KiB</td>
+<td style="text-align: right;">~180</td>
+<td style="text-align: right;">~0.28×</td>
+</tr>
+</tbody>
+</table>
+<p>FP8 KV cache is close to a free doubling of concurrency on Hopper and later, where the conversion
+is hardware-supported. Its cost is accuracy, concentrated exactly where you least want it — long
+context, retrieval-style tasks — because errors in old cached keys accumulate over many attention
+computations. <a href="../05_quantization/">Note 5</a> covers how to evaluate that properly.</p>
+<hr />
+<h2 id="part-6-what-the-context-window-axis-of-my-benchmark-actually-did">Part 6: What the Context-Window Axis of My Benchmark Actually Did<a class="headerlink" href="#part-6-what-the-context-window-axis-of-my-benchmark-actually-did" title="Permanent link">&para;</a></h2>
+<p>My three serving configurations differed in batch size and context window. Part 2 makes the
+context-window axis quantifiable — with one large caveat that has to come first.</p>
+<h3 id="61-the-caveat-configured-context-is-not-consumed-context">6.1 The Caveat: Configured Context Is Not Consumed Context<a class="headerlink" href="#61-the-caveat-configured-context-is-not-consumed-context" title="Permanent link">&para;</a></h3>
+<p>In vLLM-family engines, the KV pool is sized from <code>gpu_memory_utilization</code> at startup and is
+<strong>independent of <code>max_model_len</code></strong>. So raising the configured context window does not shrink the
+pool, and lowering it does not grow it. What the configured window changes is:</p>
+<ol>
+<li>the maximum a <em>single</em> request may consume,</li>
+<li>whether long requests are admitted at all,</li>
+<li>some profiling and CUDA-graph capture heuristics.</li>
+</ol>
+<p><strong>Actual KV consumption is driven by the prompt and output lengths in the traffic, not by the
+config.</strong> If all three of my configurations were driven with the same prompt distribution, the
+context-window axis moved nothing in steady state — which would be a sufficient explanation for a
+flat result on that axis, entirely separate from the CPU-pinning question.</p>
+<h3 id="62-if-prompt-length-had-scaled-with-the-configured-window">6.2 If Prompt Length Had Scaled With the Configured Window<a class="headerlink" href="#62-if-prompt-length-had-scaled-with-the-configured-window" title="Permanent link">&para;</a></h3>
+<p>Then the effect is large and precisely predictable — concurrency scales as <span class="arithmatex">\(1/S\)</span>:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Configured / used context</th>
+<th style="text-align: right;"><span class="arithmatex">\(B_{\max}\)</span> (8B-class, ~54 GB budget)</th>
+<th style="text-align: right;">Relative throughput</th>
+<th style="text-align: right;">Relative cost/token</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">2,048</td>
+<td style="text-align: right;">202</td>
+<td style="text-align: right;">1.00×</td>
+<td style="text-align: right;">1.00×</td>
+</tr>
+<tr>
+<td style="text-align: right;">8,192</td>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">~0.25×</td>
+<td style="text-align: right;">~4.0×</td>
+</tr>
+<tr>
+<td style="text-align: right;">32,768</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">~0.06×</td>
+<td style="text-align: right;">~17×</td>
+</tr>
+</tbody>
+</table>
+<p>At the ceiling, throughput falls exactly as <span class="arithmatex">\(1/S\)</span>: the KV budget is fully consumed either way, so
+step time is constant and only the sequence count changes. Cost per token rises correspondingly
+(<a href="../11_cost_modeling/">Note 11</a>).</p>
+<h3 id="63-the-measurement-that-would-have-settled-it">6.3 The Measurement That Would Have Settled It<a class="headerlink" href="#63-the-measurement-that-would-have-settled-it" title="Permanent link">&para;</a></h3>
+<p>One counter distinguishes every hypothesis above: <strong>KV cache utilization</strong>
+(<code>vllm:gpu_cache_usage_perc</code> or equivalent), plus the preemption counter.</p>
+<ul>
+<li>Cache usage plateauing near 100% with rising preemptions → KV-bound; the context axis is real and
+  binding.</li>
+<li>Cache usage sitting at 30% across all three configs → the context axis never engaged, and the
+  binding constraint was <code>max_num_seqs</code> or offered load.</li>
+</ul>
+<p>That single time series, logged alongside TTFT and ITL, converts an ambiguous grid into an
+attributable one. It is the first thing I would add to the harness.</p>
+<div class="admonition quote">
+<p class="admonition-title">Say this out loud</p>
+<p>KV cache is <span class="arithmatex">\(2 \cdot n_{\text{layers}} \cdot n_{\text{kv heads}} \cdot d_{\text{head}}\)</span> bytes per
+token per sequence — 128 KiB for Llama 3 8B, 320 KiB for 70B. On an 80 GB H100 running the 8B,
+weights take 16 GB and the remaining ~54 GB of KV budget buys 202 concurrent sequences at 2K
+context but only 3 at 128K, because concurrency scales as <span class="arithmatex">\(1/S\)</span>. That is why KV, not weights,
+caps concurrency, and why PagedAttention mattered: reserving <code>max_model_len</code> per sequence wasted
+60–80% of the cache, while 16-token blocks bound waste to under one block per sequence. GQA and
+MLA attack the same constant from the architecture side, and MLA in particular raises decode
+attention's arithmetic intensity by two orders of magnitude, so it is a bandwidth optimization
+as much as a capacity one.</p>
+</div>
+<hr />
+<h2 id="common-follow-up-questions">Common Follow-Up Questions<a class="headerlink" href="#common-follow-up-questions" title="Permanent link">&para;</a></h2>
+<p><strong>1. Compute the max batch size for Llama 3 70B on 8×H100 at 8K context.</strong>
+<span class="arithmatex">\(\text{KV}_{\text{tok}} = 2 \times 80 \times 8 \times 128 \times 2 = 327{,}680\)</span> B = 320 KiB. Budget
+<span class="arithmatex">\(= 640 \times 0.9 - 141.2 - 12 \approx 423\)</span> GB. Per sequence at 8K: <span class="arithmatex">\(320\ \text{KiB} \times 8192 =
+2.68\)</span> GB. So <span class="arithmatex">\(B_{\max} \approx 157\)</span>. Then check the other two ceilings — <code>max_num_seqs</code> (default
+256, not binding) and the ITL SLO: at batch 157 the step reads <span class="arithmatex">\(17.65 + 42\)</span> GB per GPU... which
+exceeds what a 30 ms SLO allows, so <strong>the SLO binds at roughly batch 90, not memory</strong>. Naming which
+ceiling binds is the answer; the arithmetic is just how you get there.</p>
+<p><strong>2. Why does KV cache cap concurrency rather than weights?</strong>
+Weights are paid once: 16.1 GB for an 8B model, 20% of an H100. KV is paid per sequence per token
+and scales without bound with concurrency × context. At 2K context the 202nd sequence has consumed
+54 GB of KV against that fixed 16 GB of weights. The only regime where weights dominate is a very
+large model on minimal hardware — a 70B on 2×H100 leaves ~19 GB of KV budget, about 7 sequences at
+8K — and that regime is exactly when you add tensor parallelism, which divides weights per GPU and
+restores the KV budget.</p>
+<p><strong>3. What is the actual overhead of PagedAttention versus a contiguous KV layout?</strong>
+The kernel pays an indirection: it reads a block table and gathers non-contiguous blocks, which
+historically cost ~5–15% versus an ideal contiguous kernel and has narrowed since as
+FlashAttention-family kernels gained native paged support. That is trivially repaid — recovering
+60–80% of wasted memory multiplies achievable batch size, and throughput scales with batch far
+faster than 15%. The trade is a small constant-factor kernel cost for a large capacity gain, which
+is the right trade whenever memory is the binding constraint. It would be the wrong trade at batch
+1, which is why it is a serving optimization and not a general one.</p>
+<p><strong>4. Prefix caching gives us a 90% TTFT reduction in benchmarks but nothing in production. Why?</strong>
+Almost certainly cache hit rate. Benchmarks replay the same prompts; production has traffic
+diversity, and the LRU pool is finite — with a 54 GB budget and 128 KiB/token, you can hold about
+440K tokens of cached prefix, which is a few hundred conversations, not a few hundred thousand.
+Check the hit-rate metric first. Second candidate: the shared content is not a <em>prefix</em>. Matching
+starts at position 0, so a shared system prompt placed <em>after</em> per-user content is invisible to the
+cache. Third: <code>extra_keys</code> divergence — different LoRA adapters or multimodal inputs produce
+different hashes for identical token ids.</p>
+<p><strong>5. When would you <em>not</em> enable prefix caching?</strong>
+When hit rate is near zero and memory is the binding constraint, because cached blocks occupy pool
+space that could hold live sequences. In practice the eviction policy makes this nearly harmless —
+unreferenced blocks are evicted on demand, so caching never causes preemption — which is why it is
+on by default in vLLM V1. The more realistic reason to disable it is correctness-adjacent: in
+multi-tenant deployments, a shared cache is a cross-request side channel unless keyed per tenant.
+<code>cache_salt</code> exists for precisely that, and reaching for it unprompted is a good signal in a
+security-adjacent conversation.</p>
+<p><strong>6. Does FP8 KV cache double throughput?</strong>
+It doubles <em>concurrency</em> at fixed context, and it halves the KV term of the decode step. Whether
+that doubles throughput depends on which term dominated. At 2K context and batch 32, KV is 8.6 GB
+against 16.1 GB of weights, so halving KV cuts step time by ~21% — meaningful, not double. At 32K
+context, where KV is several times the weight term, the win approaches 2× and the concurrency gain
+compounds it. <strong>FP8 KV is a long-context optimization</strong>, and quoting a single speedup number without
+naming the context length is the mistake to avoid.</p>
+<p><strong>7. A 671B MLA model has a smaller KV cache than an 8B Llama. How is that possible, and what does
+it cost?</strong>
+KV size depends on layers × KV-head-dimension × 2, not on parameter count — and MLA replaces
+per-head K and V with one shared low-rank latent, so the factor of 2 disappears along with the head
+multiplicity: 61 layers × 576 dims × 2 bytes ≈ 69 KiB/token. The cost is extra projection FLOPs to
+reconstruct per-head K and V at use time, plus a much more complex attention kernel and a decoupled
+RoPE path. Both costs land on compute, which decode has in surplus, so the trade is close to free
+in the memory-bound regime — and it is why MLA raises decode attention intensity rather than merely
+shrinking the cache.</p>
+<p><strong>8. Your GPU reports 95% KV cache utilization. Good or bad?</strong>
+Ambiguous on its own, which is why it is a good question. High utilization with zero preemptions and
+an empty wait queue means you are efficiently using the pool — good. High utilization <em>with</em> rising
+<code>num_preemptions_total</code> means you are thrashing: requests are being evicted and recomputed, which
+burns prefill FLOPs and produces TTFT cliffs. The distinguishing measurement is the preemption
+counter, not the utilization gauge. If you are thrashing, the levers in order of cost are: FP8 KV
+cache (free 2× capacity), lower <code>max_num_seqs</code> (trade throughput for stability), shorter
+<code>max_model_len</code> on the <em>request</em> side, or more GPUs.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

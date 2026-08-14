@@ -1,0 +1,2296 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU">
+      
+      
+        <meta name="author" content="linghuanym">
+      
+      
+        <link rel="canonical" href="https://marinette101.github.io/inference-optimization/01_prefill_vs_decode/">
+      
+      
+        <link rel="prev" href="..">
+      
+      
+        <link rel="next" href="../02_batching/">
+      
+      
+        
+          <link rel="alternate" href="./" hreflang="en">
+        
+          <link rel="alternate" href="../zh/01_prefill_vs_decode/" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Note 1 - Prefill vs Decode - Two Different Machines - LLM Inference Performance & Cost Optimization</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/custom.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#note-1-prefill-vs-decode-two-different-machines" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="LLM Inference Performance &amp; Cost Optimization" class="md-header__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            LLM Inference Performance & Cost Optimization
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Note 1 - Prefill vs Decode - Two Different Machines
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh/01_prefill_vs_decode/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="LLM Inference Performance &amp; Cost Optimization" class="md-nav__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    LLM Inference Performance & Cost Optimization
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Problem Statement & Curriculum
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 1 - Prefill vs Decode - Two Different Machines
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 1 - Prefill vs Decode - Two Different Machines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#part-1-what-actually-happens-in-each-phase" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 1: What Actually Happens in Each Phase
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 1: What Actually Happens in Each Phase">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11-the-two-phases-mechanically" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 The Two Phases, Mechanically
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12-the-metrics-each-phase-owns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 The Metrics Each Phase Owns
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-2-arithmetic-intensity-derived" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 2: Arithmetic Intensity, Derived
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 2: Arithmetic Intensity, Derived">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-the-definition" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 The Definition
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-the-derivation-for-transformer-weight-matrices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 The Derivation for Transformer Weight Matrices
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-what-n-is-in-each-phase" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 What \(N\) Is In Each Phase
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-3-the-roofline-with-real-numbers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 3: The Roofline, With Real Numbers
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 3: The Roofline, With Real Numbers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-ridge-points-for-current-accelerators" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 Ridge Points for Current Accelerators
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-placing-the-two-phases-on-the-roofline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 Placing the Two Phases on the Roofline
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-the-right-utilization-metric-for-each-phase" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 The Right Utilization Metric for Each Phase
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-4-worked-budgets-on-real-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 4: Worked Budgets on Real Models
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 4: Worked Budgets on Real Models">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41-llama-3-8b-on-one-h100-decode-step-budget" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 Llama 3 8B on One H100, Decode Step Budget
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42-the-crossover-when-kv-traffic-overtakes-weight-traffic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 The Crossover: When KV Traffic Overtakes Weight Traffic
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43-llama-3-70b-on-8h100-tp8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 Llama 3 70B on 8×H100 (TP=8)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-5-attention-has-its-own-roofline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 5: Attention Has Its Own Roofline
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 5: Attention Has Its Own Roofline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-decode-attention-is-memory-bound-at-any-batch-size" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 Decode Attention Is Memory-Bound at Any Batch Size
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-gqa-and-mla-change-this-number-directly" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 GQA and MLA Change This Number Directly
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-prefill-attention-is-os2-and-eventually-dominates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 Prefill Attention Is \(O(S^2)\) and Eventually Dominates
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-6-why-ttft-and-itl-fixes-oppose-each-other" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 6: Why TTFT and ITL Fixes Oppose Each Other
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-7-the-wasted-flops-ledger" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 7: The Wasted-FLOPs Ledger
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-8-where-this-lives-in-the-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 8: Where This Lives in the Code
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-follow-up-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common Follow-Up Questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_batching/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 2 - Batching - The Throughput/Latency Surface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_kv_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 3 - KV Cache - The Real Capacity Constraint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../04_diagnostic_playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 4 - The Diagnostic Playbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../05_quantization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 5 - Quantization - What Each Kind Actually Buys
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../06_attention_kernels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 6 - Attention Kernels - FlashAttention and Online Softmax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../07_parallelism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 7 - Parallelism for Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../08_speculative_decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 8 - Speculative Decoding
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../09_confidential_computing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 9 - Confidential Computing Overhead
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../10_disaggregated_serving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 10 - Disaggregated Prefill/Decode Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../11_cost_modeling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 11 - Cost Modeling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../12_hands_on_lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 12 - The Hands-On Lab
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_numbers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix A - Numbers You Should Know Cold
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_interview_checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix B - Interview Readiness Checklist
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_reading_list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix C - Primary Source Reading List
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#part-1-what-actually-happens-in-each-phase" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 1: What Actually Happens in Each Phase
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 1: What Actually Happens in Each Phase">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11-the-two-phases-mechanically" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 The Two Phases, Mechanically
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12-the-metrics-each-phase-owns" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 The Metrics Each Phase Owns
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-2-arithmetic-intensity-derived" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 2: Arithmetic Intensity, Derived
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 2: Arithmetic Intensity, Derived">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-the-definition" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 The Definition
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-the-derivation-for-transformer-weight-matrices" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 The Derivation for Transformer Weight Matrices
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-what-n-is-in-each-phase" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 What \(N\) Is In Each Phase
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-3-the-roofline-with-real-numbers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 3: The Roofline, With Real Numbers
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 3: The Roofline, With Real Numbers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-ridge-points-for-current-accelerators" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 Ridge Points for Current Accelerators
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-placing-the-two-phases-on-the-roofline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 Placing the Two Phases on the Roofline
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-the-right-utilization-metric-for-each-phase" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 The Right Utilization Metric for Each Phase
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-4-worked-budgets-on-real-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 4: Worked Budgets on Real Models
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 4: Worked Budgets on Real Models">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41-llama-3-8b-on-one-h100-decode-step-budget" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 Llama 3 8B on One H100, Decode Step Budget
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42-the-crossover-when-kv-traffic-overtakes-weight-traffic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 The Crossover: When KV Traffic Overtakes Weight Traffic
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43-llama-3-70b-on-8h100-tp8" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 Llama 3 70B on 8×H100 (TP=8)
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-5-attention-has-its-own-roofline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 5: Attention Has Its Own Roofline
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 5: Attention Has Its Own Roofline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-decode-attention-is-memory-bound-at-any-batch-size" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 Decode Attention Is Memory-Bound at Any Batch Size
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-gqa-and-mla-change-this-number-directly" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 GQA and MLA Change This Number Directly
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-prefill-attention-is-os2-and-eventually-dominates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 Prefill Attention Is \(O(S^2)\) and Eventually Dominates
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-6-why-ttft-and-itl-fixes-oppose-each-other" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 6: Why TTFT and ITL Fixes Oppose Each Other
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-7-the-wasted-flops-ledger" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 7: The Wasted-FLOPs Ledger
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-8-where-this-lives-in-the-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 8: Where This Lives in the Code
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-follow-up-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common Follow-Up Questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="note-1-prefill-vs-decode-two-different-machines">Note 1: Prefill vs Decode — Two Different Machines<a class="headerlink" href="#note-1-prefill-vs-decode-two-different-machines" title="Permanent link">&para;</a></h1>
+<p>This is the note everything else hangs off. If the causal model here is solid, most of the rest of
+inference optimization is a corollary; if it is fuzzy, every other note degenerates into vocabulary.</p>
+<p>The claim is simple and, once the arithmetic is in front of you, hard to unsee: <strong>the two phases of
+a transformer inference request are bound by different resources, differ by roughly two orders of
+magnitude in arithmetic intensity, and therefore respond to opposite interventions.</strong></p>
+<p>This note covers <strong>the mechanics of the two phases</strong>, <strong>arithmetic intensity derived from first
+principles</strong>, <strong>the roofline with real accelerator numbers</strong>, <strong>worked decode-step budgets for
+Llama 3 8B and 70B</strong>, <strong>why attention has its own separate roofline</strong>, <strong>why TTFT and ITL fixes
+oppose each other</strong>, and <strong>the wasted-FLOPs ledger that justifies half of Tier 2</strong>.</p>
+<div class="admonition info">
+<p class="admonition-title">Provenance</p>
+<p>Hardware figures are vendor spec-sheet <strong>dense</strong> (non-sparse) numbers. Model dimensions are from
+the published <code>config.json</code> of Llama 3 8B / 70B. Engine paths refer to the vLLM V1 engine at the
+v0.9–v0.10 layout.</p>
+</div>
+<hr />
+<h2 id="part-1-what-actually-happens-in-each-phase">Part 1: What Actually Happens in Each Phase<a class="headerlink" href="#part-1-what-actually-happens-in-each-phase" title="Permanent link">&para;</a></h2>
+<h3 id="11-the-two-phases-mechanically">1.1 The Two Phases, Mechanically<a class="headerlink" href="#11-the-two-phases-mechanically" title="Permanent link">&para;</a></h3>
+<p>A decoder-only transformer generates autoregressively. Given a prompt of <span class="arithmatex">\(S\)</span> tokens, the server
+does one large forward pass and then many tiny ones.</p>
+<pre class="mermaid"><code>flowchart LR
+    subgraph P ["PREFILL · one pass"]
+        P1["S = 2048 tokens&lt;br&gt;enter together"] --&gt; P2["Every weight matrix&lt;br&gt;multiplied by a&lt;br&gt;2048 × d activation"]
+        P2 --&gt; P3["KV for all 2048 positions&lt;br&gt;written to cache"]
+        P3 --&gt; P4["Logits for the last&lt;br&gt;position only"]
+    end
+    subgraph D ["DECODE · one pass per token, hundreds of times"]
+        D1["1 token per sequence&lt;br&gt;enters"] --&gt; D2["Every weight matrix&lt;br&gt;multiplied by a&lt;br&gt;1 × d activation"]
+        D2 --&gt; D3["Read entire KV cache&lt;br&gt;append 1 position"]
+        D3 --&gt; D4["Logits → sample → repeat"]
+    end
+    P4 -.-&gt;|"first token · TTFT"| D1
+    D4 -.-&gt;|"each token · ITL"| D1</code></pre>
+<p>The structural asymmetry is in the middle box of each column. <strong>Prefill multiplies each weight
+matrix by a tall activation matrix. Decode multiplies the same weight matrix by a single vector per
+sequence.</strong> The weights read from HBM are identical in both cases. The work extracted from that
+read is not.</p>
+<h3 id="12-the-metrics-each-phase-owns">1.2 The Metrics Each Phase Owns<a class="headerlink" href="#12-the-metrics-each-phase-owns" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Metric</th>
+<th style="text-align: left;">Definition</th>
+<th style="text-align: left;">Owned by</th>
+<th style="text-align: left;">Dominant term</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>TTFT</strong></td>
+<td style="text-align: left;">Request arrival → first token emitted</td>
+<td style="text-align: left;">Queueing + prefill</td>
+<td style="text-align: left;">Queue wait under load; prefill FLOPs when idle</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>ITL / TPOT</strong></td>
+<td style="text-align: left;">Gap between consecutive output tokens</td>
+<td style="text-align: left;">Decode</td>
+<td style="text-align: left;">HBM traffic per step</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>E2E latency</strong></td>
+<td style="text-align: left;">Arrival → last token</td>
+<td style="text-align: left;">Both</td>
+<td style="text-align: left;"><span class="arithmatex">\(\text{TTFT} + (N_{\text{out}} - 1) \times \text{ITL}\)</span></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Throughput</strong></td>
+<td style="text-align: left;">Output tokens/s across all requests</td>
+<td style="text-align: left;">Decode, mostly</td>
+<td style="text-align: left;">Batch size ÷ step time</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Goodput</strong></td>
+<td style="text-align: left;">Throughput counting only requests that met their SLO</td>
+<td style="text-align: left;">Both</td>
+<td style="text-align: left;">The number that actually matters in production</td>
+</tr>
+</tbody>
+</table>
+<p>The E2E decomposition is worth internalizing because it tells you where optimization effort is
+worth spending. For a chat request with a 1,000-token prompt and a 500-token answer, TTFT might be
+60 ms and ITL 10 ms, so decode owns <span class="arithmatex">\(499 \times 10 = 4{,}990\)</span> ms of a 5,050 ms request — <strong>99% of
+the wall clock</strong>. For a RAG summarization request with a 30,000-token prompt and a 100-token
+answer, prefill owns roughly half. <em>Which phase to optimize is a property of the traffic, not of
+the model</em>, and that is the first question to ask when handed a performance mandate.</p>
+<hr />
+<h2 id="part-2-arithmetic-intensity-derived">Part 2: Arithmetic Intensity, Derived<a class="headerlink" href="#part-2-arithmetic-intensity-derived" title="Permanent link">&para;</a></h2>
+<h3 id="21-the-definition">2.1 The Definition<a class="headerlink" href="#21-the-definition" title="Permanent link">&para;</a></h3>
+<p>Arithmetic intensity is the ratio of arithmetic performed to bytes moved between HBM and the chip:</p>
+<div class="arithmatex">\[
+I = \frac{\text{FLOPs}}{\text{bytes moved from HBM}} \quad \left[\frac{\text{FLOP}}{\text{byte}}\right]
+\]</div>
+<p>It is a property of the <em>operation</em>, not the hardware. The hardware contributes one number to
+compare it against — the <strong>ridge point</strong>, <span class="arithmatex">\(\pi / \beta\)</span>, peak FLOP/s divided by peak bytes/s. Below
+the ridge point you are memory-bound and adding FLOPs buys nothing. Above it you are compute-bound
+and adding bandwidth buys nothing.</p>
+<h3 id="22-the-derivation-for-transformer-weight-matrices">2.2 The Derivation for Transformer Weight Matrices<a class="headerlink" href="#22-the-derivation-for-transformer-weight-matrices" title="Permanent link">&para;</a></h3>
+<p>Take a dense transformer with <span class="arithmatex">\(P\)</span> parameters stored at <span class="arithmatex">\(w\)</span> bytes each. Ignore attention for the
+moment (Part 5 handles it separately, and Part 5 is where the exceptions live).</p>
+<p>A forward pass over <span class="arithmatex">\(N\)</span> tokens multiplies every parameter by every token exactly once, and a
+multiply-accumulate is 2 FLOPs:</p>
+<div class="arithmatex">\[
+\text{FLOPs} = 2PN
+\]</div>
+<p>The weights must be read from HBM once per forward pass, regardless of <span class="arithmatex">\(N\)</span>:</p>
+<div class="arithmatex">\[
+\text{bytes} = P \cdot w
+\]</div>
+<p>Therefore</p>
+<div class="arithmatex">\[
+\boxed{\;I = \frac{2PN}{P \cdot w} = \frac{2N}{w}\;}
+\]</div>
+<p><strong>The parameter count cancels.</strong> This is the single most useful fact in the note. Arithmetic
+intensity does not depend on how big the model is — a 7B and a 700B model have identical intensity
+at the same token count. It depends only on <strong>how many tokens ride along with one read of the
+weights</strong>, and on the weight dtype.</p>
+<p>In bf16, <span class="arithmatex">\(w = 2\)</span>, so <span class="arithmatex">\(I \approx N\)</span>. In FP8, <span class="arithmatex">\(w = 1\)</span>, so <span class="arithmatex">\(I \approx 2N\)</span>.</p>
+<h3 id="23-what-n-is-in-each-phase">2.3 What <span class="arithmatex">\(N\)</span> Is In Each Phase<a class="headerlink" href="#23-what-n-is-in-each-phase" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Phase</th>
+<th style="text-align: left;"><span class="arithmatex">\(N\)</span> per forward pass</th>
+<th style="text-align: left;">Typical value</th>
+<th style="text-align: right;"><span class="arithmatex">\(I\)</span> in bf16</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Prefill, one request</td>
+<td style="text-align: left;">prompt length <span class="arithmatex">\(S\)</span></td>
+<td style="text-align: left;">512 – 32,768</td>
+<td style="text-align: right;">512 – 32,768</td>
+</tr>
+<tr>
+<td style="text-align: left;">Prefill, chunked</td>
+<td style="text-align: left;">chunk size</td>
+<td style="text-align: left;">512 – 8,192</td>
+<td style="text-align: right;">512 – 8,192</td>
+</tr>
+<tr>
+<td style="text-align: left;">Decode, batch <span class="arithmatex">\(B\)</span></td>
+<td style="text-align: left;"><span class="arithmatex">\(B\)</span> (one token each)</td>
+<td style="text-align: left;">1 – 256</td>
+<td style="text-align: right;">1 – 256</td>
+</tr>
+<tr>
+<td style="text-align: left;">Decode with speculation, <span class="arithmatex">\(k\)</span> drafts</td>
+<td style="text-align: left;"><span class="arithmatex">\(B \times (k+1)\)</span></td>
+<td style="text-align: left;">4 – 1,280</td>
+<td style="text-align: right;">4 – 1,280</td>
+</tr>
+</tbody>
+</table>
+<p><strong>In decode, arithmetic intensity <em>is</em> the batch size.</strong> That single sentence connects Note 1 to
+Note 2, Note 5 and Note 8: batching, quantization and speculation are all, mechanically, attempts
+to raise <span class="arithmatex">\(N\)</span> per weight read.</p>
+<hr />
+<h2 id="part-3-the-roofline-with-real-numbers">Part 3: The Roofline, With Real Numbers<a class="headerlink" href="#part-3-the-roofline-with-real-numbers" title="Permanent link">&para;</a></h2>
+<h3 id="31-ridge-points-for-current-accelerators">3.1 Ridge Points for Current Accelerators<a class="headerlink" href="#31-ridge-points-for-current-accelerators" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Accelerator</th>
+<th style="text-align: right;">BF16 dense (TFLOP/s)</th>
+<th style="text-align: right;">HBM (GB)</th>
+<th style="text-align: right;">HBM BW (TB/s)</th>
+<th style="text-align: right;"><strong>Ridge (FLOP/byte)</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">A100 80GB SXM</td>
+<td style="text-align: right;">312</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">2.04</td>
+<td style="text-align: right;"><strong>153</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">L40S</td>
+<td style="text-align: right;">362</td>
+<td style="text-align: right;">48</td>
+<td style="text-align: right;">0.864</td>
+<td style="text-align: right;"><strong>419</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">H100 SXM</td>
+<td style="text-align: right;">989</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">3.35</td>
+<td style="text-align: right;"><strong>295</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">H200 SXM</td>
+<td style="text-align: right;">989</td>
+<td style="text-align: right;">141</td>
+<td style="text-align: right;">4.8</td>
+<td style="text-align: right;"><strong>206</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">B200 (vendor-quoted)</td>
+<td style="text-align: right;">~2,250</td>
+<td style="text-align: right;">192</td>
+<td style="text-align: right;">8.0</td>
+<td style="text-align: right;"><strong>~281</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">TPU v5e</td>
+<td style="text-align: right;">197</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">0.819</td>
+<td style="text-align: right;"><strong>241</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">TPU v5p</td>
+<td style="text-align: right;">459</td>
+<td style="text-align: right;">95</td>
+<td style="text-align: right;">2.765</td>
+<td style="text-align: right;"><strong>166</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">TPU v6e (Trillium)</td>
+<td style="text-align: right;">918</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">1.64</td>
+<td style="text-align: right;"><strong>560</strong></td>
+</tr>
+</tbody>
+</table>
+<div class="admonition warning">
+<p class="admonition-title">How much to trust this table</p>
+<p>These are spec-sheet peaks for dense math. Real kernels reach <strong>60–80%</strong> of peak bandwidth and
+<strong>40–70%</strong> of peak FLOP/s, and both figures move with kernel, dtype and library version.
+Blackwell numbers in particular are quoted inconsistently across sources (dense vs sparse, with
+and without FP4), so treat the B200 row as an order of magnitude, not a specification. What
+survives all of that is the <em>shape</em> of the conclusion: ridge points cluster in the low hundreds,
+and decode batch sizes cluster in the tens.</p>
+</div>
+<p>Two readings worth having ready:</p>
+<ul>
+<li><strong>Ridge points are all in the 150–560 band.</strong> Whatever accelerator you are handed, "a few
+  hundred FLOP/byte" is the threshold. Decode at batch 32 is nowhere near it on any of them.</li>
+<li><strong>L40S and TPU v6e have unusually high ridge points</strong> because they pair strong compute with
+  modest bandwidth. They are relatively worse at decode than their FLOP number suggests — a
+  concrete example of why $/FLOP is the wrong metric for a decode-heavy fleet (<a href="../11_cost_modeling/">Note 11</a>).</li>
+</ul>
+<h3 id="32-placing-the-two-phases-on-the-roofline">3.2 Placing the Two Phases on the Roofline<a class="headerlink" href="#32-placing-the-two-phases-on-the-roofline" title="Permanent link">&para;</a></h3>
+<pre class="mermaid"><code>flowchart LR
+    subgraph RL ["Roofline · H100 · ridge = 295 FLOP/byte"]
+        MB["&lt;b&gt;MEMORY-BOUND&lt;/b&gt;&lt;br&gt;I &amp;lt; 295&lt;br&gt;perf = I × 3.35 TB/s"]
+        CB["&lt;b&gt;COMPUTE-BOUND&lt;/b&gt;&lt;br&gt;I &amp;gt; 295&lt;br&gt;perf = 989 TFLOP/s"]
+    end
+    D1["Decode B=1&lt;br&gt;I ≈ 1&lt;br&gt;&lt;b&gt;0.3% of peak FLOPs&lt;/b&gt;"] --&gt; MB
+    D32["Decode B=32&lt;br&gt;I ≈ 32&lt;br&gt;&lt;b&gt;11% of peak FLOPs&lt;/b&gt;"] --&gt; MB
+    D256["Decode B=256&lt;br&gt;I ≈ 256&lt;br&gt;&lt;b&gt;87% of peak FLOPs&lt;/b&gt;"] --&gt; MB
+    PF["Prefill S=2048&lt;br&gt;I ≈ 2048&lt;br&gt;&lt;b&gt;saturated&lt;/b&gt;"] --&gt; CB</code></pre>
+<p>The fraction of peak FLOP/s a decode step can possibly achieve is <span class="arithmatex">\(\min(1,\, I/295)\)</span>:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Decode batch</th>
+<th style="text-align: right;"><span class="arithmatex">\(I\)</span> (bf16)</th>
+<th style="text-align: right;">Fraction of H100 peak FLOP/s</th>
+<th style="text-align: right;">FLOPs left on the floor</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0.3%</td>
+<td style="text-align: right;">99.7%</td>
+</tr>
+<tr>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">2.7%</td>
+<td style="text-align: right;">97.3%</td>
+</tr>
+<tr>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">10.8%</td>
+<td style="text-align: right;">89.2%</td>
+</tr>
+<tr>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;">21.7%</td>
+<td style="text-align: right;">78.3%</td>
+</tr>
+<tr>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">43.4%</td>
+<td style="text-align: right;">56.6%</td>
+</tr>
+<tr>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">86.8%</td>
+<td style="text-align: right;">13.2%</td>
+</tr>
+</tbody>
+</table>
+<p>This table is the entire economic argument for both <strong>batching</strong> (<a href="../02_batching/">Note 2</a>) and
+<strong>speculative decoding</strong> (<a href="../08_speculative_decoding/">Note 8</a>). The right-hand column is not
+inefficiency to be apologized for; it is inventory to be spent.</p>
+<h3 id="33-the-right-utilization-metric-for-each-phase">3.3 The Right Utilization Metric for Each Phase<a class="headerlink" href="#33-the-right-utilization-metric-for-each-phase" title="Permanent link">&para;</a></h3>
+<p>A trap worth avoiding out loud: <strong>MFU is the wrong metric for decode.</strong></p>
+<ul>
+<li><strong>MFU</strong> (Model FLOPs Utilization) = achieved FLOP/s ÷ peak FLOP/s. Meaningful for prefill and for
+  training. A decode step at batch 32 has a <em>theoretical maximum</em> MFU of 11%, so reporting "our
+  decode MFU is 9%" describes a well-tuned server, not a broken one.</li>
+<li><strong>MBU</strong> (Model Bandwidth Utilization) = (bytes the model must read per step ÷ step time) ÷ peak
+  bandwidth. This is the decode metric. A well-tuned decode loop reaches <strong>60–80% MBU</strong>. Below
+  ~50%, you are losing time to something other than reading weights — kernel launch overhead,
+  collectives, sampling, or scheduler gaps — and that is a <em>fixable</em> diagnosis
+  (<a href="../04_diagnostic_playbook/">Note 4</a>).</li>
+</ul>
+<p>Being able to say "you want MBU here, not MFU, and here is why the two even differ" is a compact
+way to demonstrate the causal model rather than the vocabulary.</p>
+<hr />
+<h2 id="part-4-worked-budgets-on-real-models">Part 4: Worked Budgets on Real Models<a class="headerlink" href="#part-4-worked-budgets-on-real-models" title="Permanent link">&para;</a></h2>
+<p>Model dimensions used throughout these notes:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: right;">Llama 3 8B</th>
+<th style="text-align: right;">Llama 3 70B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Parameters</td>
+<td style="text-align: right;">8.03 B</td>
+<td style="text-align: right;">70.6 B</td>
+</tr>
+<tr>
+<td style="text-align: left;">Layers</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">80</td>
+</tr>
+<tr>
+<td style="text-align: left;">Hidden size <span class="arithmatex">\(d\)</span></td>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;">8,192</td>
+</tr>
+<tr>
+<td style="text-align: left;">Query heads</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">64</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>KV heads (GQA)</strong></td>
+<td style="text-align: right;"><strong>8</strong></td>
+<td style="text-align: right;"><strong>8</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">Head dim</td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">128</td>
+</tr>
+<tr>
+<td style="text-align: left;">bf16 weights</td>
+<td style="text-align: right;"><strong>16.1 GB</strong></td>
+<td style="text-align: right;"><strong>141.2 GB</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>KV bytes/token (bf16)</strong></td>
+<td style="text-align: right;"><strong>128 KiB</strong></td>
+<td style="text-align: right;"><strong>320 KiB</strong></td>
+</tr>
+</tbody>
+</table>
+<p>KV per token is <span class="arithmatex">\(2 \times n_{\text{layers}} \times n_{\text{kv heads}} \times d_{\text{head}} \times
+\text{bytes}\)</span>; the derivation is in <a href="../03_kv_cache/">Note 3</a>.</p>
+<h3 id="41-llama-3-8b-on-one-h100-decode-step-budget">4.1 Llama 3 8B on One H100, Decode Step Budget<a class="headerlink" href="#41-llama-3-8b-on-one-h100-decode-step-budget" title="Permanent link">&para;</a></h3>
+<p>The step time floor is total bytes read ÷ bandwidth:</p>
+<div class="arithmatex">\[
+T_{\text{step}} \geq \frac{P w + B \cdot S \cdot \text{KV}_{\text{tok}}}{\beta}
+\]</div>
+<p>At <span class="arithmatex">\(B = 32\)</span>, <span class="arithmatex">\(S = 2{,}048\)</span>:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Term</th>
+<th style="text-align: right;">Bytes</th>
+<th style="text-align: right;">Time at 3.35 TB/s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Weights</td>
+<td style="text-align: right;">16.1 GB</td>
+<td style="text-align: right;">4.79 ms</td>
+</tr>
+<tr>
+<td style="text-align: left;">KV cache (<span class="arithmatex">\(32 \times 2048 \times 128\)</span> KiB)</td>
+<td style="text-align: right;">8.59 GB</td>
+<td style="text-align: right;">2.56 ms</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Total</strong></td>
+<td style="text-align: right;"><strong>24.7 GB</strong></td>
+<td style="text-align: right;"><strong>7.36 ms</strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>ITL floor: 7.4 ms.</strong> At a realistic 70% MBU, <strong>~10.5 ms</strong> — which is what you actually measure.</li>
+<li><strong>Throughput: <span class="arithmatex">\(32 / 7.36\,\text{ms} = 4{,}350\)</span> tok/s</strong> theoretical, ~3,000 realistic.</li>
+<li><strong>FLOPs performed: <span class="arithmatex">\(2 \times 8.03\text{e}9 \times 32 = 5.1 \times 10^{11}\)</span></strong> in 7.36 ms
+  <span class="arithmatex">\(= 70\)</span> TFLOP/s <span class="arithmatex">\(= 7\%\)</span> of peak. The chip is 93% idle in arithmetic terms while running flat out.</li>
+</ul>
+<p>Contrast with prefill of the same 2,048 tokens: <span class="arithmatex">\(2 \times 8.03\text{e}9 \times 2048 = 3.3 \times
+10^{13}\)</span> FLOPs <span class="arithmatex">\(= 33\)</span> ms at peak, ~50–70 ms realistically. <strong>Prefill does 2,048× the arithmetic of
+one decode step in about 7× the time.</strong></p>
+<h3 id="42-the-crossover-when-kv-traffic-overtakes-weight-traffic">4.2 The Crossover: When KV Traffic Overtakes Weight Traffic<a class="headerlink" href="#42-the-crossover-when-kv-traffic-overtakes-weight-traffic" title="Permanent link">&para;</a></h3>
+<p>Set the two terms equal:</p>
+<div class="arithmatex">\[
+B \cdot S \cdot \text{KV}_{\text{tok}} = P \cdot w \quad\Longrightarrow\quad B \cdot S = \frac{P w}{\text{KV}_{\text{tok}}}
+\]</div>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Model</th>
+<th style="text-align: right;"><span class="arithmatex">\(Pw / \text{KV}_{\text{tok}}\)</span></th>
+<th style="text-align: right;">Crossover <span class="arithmatex">\(B\)</span> at 2K</th>
+<th style="text-align: right;">at 8K</th>
+<th style="text-align: right;">at 32K</th>
+<th style="text-align: right;">at 128K</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Llama 3 8B</td>
+<td style="text-align: right;">122,500 token·seqs</td>
+<td style="text-align: right;">60</td>
+<td style="text-align: right;">15</td>
+<td style="text-align: right;">3.7</td>
+<td style="text-align: right;">0.9</td>
+</tr>
+<tr>
+<td style="text-align: left;">Llama 3 70B</td>
+<td style="text-align: right;">430,000 token·seqs</td>
+<td style="text-align: right;">210</td>
+<td style="text-align: right;">52</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">3.3</td>
+</tr>
+</tbody>
+</table>
+<p>Read the last column carefully: <strong>for an 8B model at 128K context, a single sequence's KV cache
+already costs more bandwidth per step than all the weights combined.</strong> Batching that workload
+raises throughput far more slowly than the batch-size table in §3.2 suggests, because you are
+adding KV traffic linearly while the weight term stays fixed. This is the quantitative reason
+long-context serving behaves like a completely different workload, and it is the reason
+<a href="../03_kv_cache/">GQA and MLA</a> are bandwidth wins and not merely capacity wins.</p>
+<h3 id="43-llama-3-70b-on-8h100-tp8">4.3 Llama 3 70B on 8×H100 (TP=8)<a class="headerlink" href="#43-llama-3-70b-on-8h100-tp8" title="Permanent link">&para;</a></h3>
+<p>Tensor parallelism divides both weight bytes and KV bytes per GPU by 8, so ratios are unchanged and
+absolute times drop:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Term at <span class="arithmatex">\(B=32\)</span>, <span class="arithmatex">\(S=8192\)</span></th>
+<th style="text-align: right;">Per-GPU bytes</th>
+<th style="text-align: right;">Time at 3.35 TB/s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Weights (141.2 GB / 8)</td>
+<td style="text-align: right;">17.65 GB</td>
+<td style="text-align: right;">5.27 ms</td>
+</tr>
+<tr>
+<td style="text-align: left;">KV (<span class="arithmatex">\(32 \times 8192 \times 320\)</span> KiB / 8)</td>
+<td style="text-align: right;">10.74 GB</td>
+<td style="text-align: right;">3.21 ms</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Total</strong></td>
+<td style="text-align: right;"><strong>28.4 GB</strong></td>
+<td style="text-align: right;"><strong>8.48 ms</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Plus per-layer all-reduce latency, which <a href="../07_parallelism/">Note 7</a> computes at roughly 0.8–1.6 ms
+for this shape. Realistic ITL lands around <strong>14–18 ms</strong>, i.e. 55–70 tok/s per sequence — which
+matches published measurements for 70B on 8×H100 well enough to trust the model.</p>
+<p><strong>This is the argument for tensor parallelism in one line: decode is bandwidth-bound, and TP=8 buys
+you 8× the aggregate bandwidth.</strong> It is not primarily about fitting the model, and it is emphatically
+not about FLOPs.</p>
+<hr />
+<h2 id="part-5-attention-has-its-own-roofline">Part 5: Attention Has Its Own Roofline<a class="headerlink" href="#part-5-attention-has-its-own-roofline" title="Permanent link">&para;</a></h2>
+<p>Everything above concerns weight matrices. Attention behaves differently, and the difference is
+where several important optimizations live.</p>
+<h3 id="51-decode-attention-is-memory-bound-at-any-batch-size">5.1 Decode Attention Is Memory-Bound at Any Batch Size<a class="headerlink" href="#51-decode-attention-is-memory-bound-at-any-batch-size" title="Permanent link">&para;</a></h3>
+<p>In a decode step, for each sequence, attention reads that sequence's entire KV cache and performs
+one dot product per past token. Per past token per KV head, in bf16:</p>
+<ul>
+<li>Bytes read: <span class="arithmatex">\(2 \times d_{\text{head}} \times 2 = 4 d_{\text{head}}\)</span> (K and V)</li>
+<li>FLOPs: <span class="arithmatex">\(2 d_{\text{head}}\)</span> (for <span class="arithmatex">\(QK^\top\)</span>) <span class="arithmatex">\(+\; 2 d_{\text{head}}\)</span> (for <span class="arithmatex">\(PV\)</span>) <span class="arithmatex">\(= 4 d_{\text{head}}\)</span></li>
+</ul>
+<div class="arithmatex">\[
+I_{\text{attn}} = \frac{4 d_{\text{head}}}{4 d_{\text{head}}} = 1 \;\text{FLOP/byte (MHA)}
+\]</div>
+<p><strong>Intensity 1, against a ridge point of 295.</strong> And critically: <strong>batching does not help.</strong> Each
+sequence has a private KV cache, so doubling the batch doubles both the FLOPs and the bytes.
+Attention is the part of decode that batching cannot rescue.</p>
+<h3 id="52-gqa-and-mla-change-this-number-directly">5.2 GQA and MLA Change This Number Directly<a class="headerlink" href="#52-gqa-and-mla-change-this-number-directly" title="Permanent link">&para;</a></h3>
+<p>Grouped-query attention has <span class="arithmatex">\(G = n_{\text{q heads}} / n_{\text{kv heads}}\)</span> query heads share one KV
+head. The same KV bytes now feed <span class="arithmatex">\(G\)</span> dot products:</p>
+<div class="arithmatex">\[
+I_{\text{attn}} = G \;\text{FLOP/byte}
+\]</div>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Scheme</th>
+<th style="text-align: left;">Example</th>
+<th style="text-align: right;"><span class="arithmatex">\(G\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(I_{\text{attn}}\)</span></th>
+<th style="text-align: right;">KV bytes/token, 70B-shaped</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">MHA</td>
+<td style="text-align: left;">Llama 2 13B</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">2,560 KiB (at 80 layers, 64 heads)</td>
+</tr>
+<tr>
+<td style="text-align: left;">GQA</td>
+<td style="text-align: left;">Llama 3 70B</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">320 KiB</td>
+</tr>
+<tr>
+<td style="text-align: left;">MQA</td>
+<td style="text-align: left;">Falcon, PaLM</td>
+<td style="text-align: right;"><span class="arithmatex">\(n_q\)</span> (64)</td>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;">40 KiB</td>
+</tr>
+<tr>
+<td style="text-align: left;">MLA</td>
+<td style="text-align: left;">DeepSeek-V3</td>
+<td style="text-align: right;">~128 effective</td>
+<td style="text-align: right;">~100+</td>
+<td style="text-align: right;">~69 KiB (61 layers, 576-dim latent)</td>
+</tr>
+</tbody>
+</table>
+<p>This is the sharpest way to explain MLA: it is not only a capacity trick. By compressing K and V
+into a single low-rank latent that every head expands from, <strong>it raises decode attention's
+arithmetic intensity by two orders of magnitude, moving attention from hopelessly memory-bound to
+nearly the ridge point.</strong> That is a much stronger claim than "it saves memory," and it is the one
+that shows you understand why the design exists.</p>
+<h3 id="53-prefill-attention-is-os2-and-eventually-dominates">5.3 Prefill Attention Is <span class="arithmatex">\(O(S^2)\)</span> and Eventually Dominates<a class="headerlink" href="#53-prefill-attention-is-os2-and-eventually-dominates" title="Permanent link">&para;</a></h3>
+<p>Prefill attention FLOPs, with causal masking, are approximately <span class="arithmatex">\(2 n_{\text{layers}} S^2 d\)</span>. Setting
+that equal to the weight term <span class="arithmatex">\(2PS\)</span>:</p>
+<div class="arithmatex">\[
+S_{\text{crossover}} \approx \frac{P}{n_{\text{layers}} \cdot d}
+\]</div>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Model</th>
+<th style="text-align: right;"><span class="arithmatex">\(P / (n_L \cdot d)\)</span></th>
+<th style="text-align: right;">Attention share of prefill FLOPs at 8K</th>
+<th style="text-align: right;">at 32K</th>
+<th style="text-align: right;">at 128K</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Llama 3 8B</td>
+<td style="text-align: right;">~61,000 tokens</td>
+<td style="text-align: right;">13%</td>
+<td style="text-align: right;">54%</td>
+<td style="text-align: right;">210%</td>
+</tr>
+<tr>
+<td style="text-align: left;">Llama 3 70B</td>
+<td style="text-align: right;">~107,000 tokens</td>
+<td style="text-align: right;">8%</td>
+<td style="text-align: right;">31%</td>
+<td style="text-align: right;">120%</td>
+</tr>
+</tbody>
+</table>
+<p>Below ~8K context, attention is a rounding error in prefill and TTFT is essentially linear in
+prompt length. Above ~32K it is the dominant term and TTFT becomes superlinear. <strong>"Is TTFT linear
+or quadratic in prompt length?" is answered by comparing <span class="arithmatex">\(S\)</span> to <span class="arithmatex">\(P/(n_L d)\)</span></strong> — a clean, derivable
+answer to a question that usually gets a hand-wave.</p>
+<hr />
+<h2 id="part-6-why-ttft-and-itl-fixes-oppose-each-other">Part 6: Why TTFT and ITL Fixes Oppose Each Other<a class="headerlink" href="#part-6-why-ttft-and-itl-fixes-oppose-each-other" title="Permanent link">&para;</a></h2>
+<p>The two phases contend for the same chip, and every scheduling decision that favours one penalizes
+the other.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Intervention</th>
+<th style="text-align: left;">Effect on TTFT</th>
+<th style="text-align: left;">Effect on ITL</th>
+<th style="text-align: left;">Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Admit a new prefill immediately</td>
+<td style="text-align: left;">↓ better</td>
+<td style="text-align: left;">↑ <strong>worse</strong></td>
+<td style="text-align: left;">The prefill occupies the step; every decoding sequence stalls behind it</td>
+</tr>
+<tr>
+<td style="text-align: left;">Delay prefill until decodes drain</td>
+<td style="text-align: left;">↑ <strong>worse</strong></td>
+<td style="text-align: left;">↓ better</td>
+<td style="text-align: left;">Decode steps run uninterrupted</td>
+</tr>
+<tr>
+<td style="text-align: left;">Larger decode batch</td>
+<td style="text-align: left;">↑ worse (longer queue for KV)</td>
+<td style="text-align: left;">↑ worse</td>
+<td style="text-align: left;">More KV traffic per step; more sequences competing for blocks</td>
+</tr>
+<tr>
+<td style="text-align: left;">Larger prefill chunk</td>
+<td style="text-align: left;">↓ better</td>
+<td style="text-align: left;">↑ worse</td>
+<td style="text-align: left;">Bigger compute slug inside one step</td>
+</tr>
+<tr>
+<td style="text-align: left;">More tensor parallelism</td>
+<td style="text-align: left;">↓ better</td>
+<td style="text-align: left;">↓ better</td>
+<td style="text-align: left;">Both phases get more of their bottleneck resource — at higher cost</td>
+</tr>
+<tr>
+<td style="text-align: left;">KV quantization</td>
+<td style="text-align: left;">≈ flat</td>
+<td style="text-align: left;">↓ better</td>
+<td style="text-align: left;">Cuts the KV term of the decode step</td>
+</tr>
+</tbody>
+</table>
+<p>The middle rows are the reason <strong>chunked prefill</strong> exists. Rather than choosing between "prefill
+first" and "decode first," it slices a long prefill into pieces sized to fit alongside decodes in
+one step, converting a single 200 ms ITL spike into twenty 10 ms ones. It is a <em>negotiated
+settlement between the two machines</em>, not a free win — total TTFT rises slightly because the
+prefill is spread across more steps. <a href="../02_batching/">Note 2</a> walks the scheduler code that
+implements it.</p>
+<div class="admonition quote">
+<p class="admonition-title">Say this out loud</p>
+<p>Prefill and decode differ by about two orders of magnitude in arithmetic intensity, because
+intensity is just tokens-per-weight-read: prefill rides thousands of tokens on one read of the
+weights, decode rides one token per sequence. On an H100 the ridge point is ~295 FLOP/byte, so
+prefill sits well above it and saturates the tensor cores, while decode at batch 32 sits at ~32
+and uses about 11% of the chip's arithmetic. That is why TTFT is a compute-and-queueing problem
+and ITL is a bandwidth problem, why they respond to opposite scheduling decisions, and why the
+~89% of FLOPs decode leaves idle is exactly the budget speculative decoding spends.</p>
+</div>
+<hr />
+<h2 id="part-7-the-wasted-flops-ledger">Part 7: The Wasted-FLOPs Ledger<a class="headerlink" href="#part-7-the-wasted-flops-ledger" title="Permanent link">&para;</a></h2>
+<p>Making the idle capacity explicit turns Tier 2 from a list of techniques into a set of trades
+against a known budget. At batch 32 on an H100, a decode step leaves ~880 TFLOP/s unused.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Technique</th>
+<th style="text-align: left;">What it buys</th>
+<th style="text-align: left;">What it spends</th>
+<th style="text-align: left;">Covered in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Larger batch</td>
+<td style="text-align: left;">Throughput, linearly until KV traffic dominates</td>
+<td style="text-align: left;">ITL, TTFT, KV capacity</td>
+<td style="text-align: left;"><a href="../02_batching/">Note 2</a></td>
+</tr>
+<tr>
+<td style="text-align: left;">Speculative decoding</td>
+<td style="text-align: left;">Per-sequence latency at low batch</td>
+<td style="text-align: left;">Idle FLOPs; nothing else, until the batch is large enough that FLOPs stop being idle</td>
+<td style="text-align: left;"><a href="../08_speculative_decoding/">Note 8</a></td>
+</tr>
+<tr>
+<td style="text-align: left;">Weight-only INT4</td>
+<td style="text-align: left;">Weight bytes per step (4×)</td>
+<td style="text-align: left;">Extra FLOPs for dequantization; reverses at high batch</td>
+<td style="text-align: left;"><a href="../05_quantization/">Note 5</a></td>
+</tr>
+<tr>
+<td style="text-align: left;">FP8 W8A8</td>
+<td style="text-align: left;">Weight bytes (2×) <strong>and</strong> FLOPs (2×)</td>
+<td style="text-align: left;">Accuracy headroom; needs Hopper or newer</td>
+<td style="text-align: left;"><a href="../05_quantization/">Note 5</a></td>
+</tr>
+<tr>
+<td style="text-align: left;">KV quantization</td>
+<td style="text-align: left;">KV bytes (2–4×), the term batching cannot amortize</td>
+<td style="text-align: left;">Long-context accuracy</td>
+<td style="text-align: left;"><a href="../05_quantization/">Note 5</a></td>
+</tr>
+<tr>
+<td style="text-align: left;">GQA / MLA</td>
+<td style="text-align: left;">KV bytes <strong>and</strong> attention intensity</td>
+<td style="text-align: left;">Model architecture — not a serving-time knob</td>
+<td style="text-align: left;"><a href="../03_kv_cache/">Note 3</a></td>
+</tr>
+<tr>
+<td style="text-align: left;">Chunked prefill</td>
+<td style="text-align: left;">ITL stability</td>
+<td style="text-align: left;">A little TTFT</td>
+<td style="text-align: left;"><a href="../02_batching/">Note 2</a></td>
+</tr>
+<tr>
+<td style="text-align: left;">Disaggregation</td>
+<td style="text-align: left;">Both, independently tunable</td>
+<td style="text-align: left;">KV transfer cost, fleet complexity</td>
+<td style="text-align: left;"><a href="../10_disaggregated_serving/">Note 10</a></td>
+</tr>
+</tbody>
+</table>
+<p>Notice the pattern: <strong>every decode optimization is either "move fewer bytes" or "do more work per
+byte moved."</strong> Nothing in the decode column is about making arithmetic faster, because arithmetic
+was never the constraint. Being able to state that classification, and to place a novel technique
+into it on the spot, is the thing that generalizes to systems you have not seen.</p>
+<hr />
+<h2 id="part-8-where-this-lives-in-the-code">Part 8: Where This Lives in the Code<a class="headerlink" href="#part-8-where-this-lives-in-the-code" title="Permanent link">&para;</a></h2>
+<p>Paths refer to vLLM's V1 engine. Releases move files; the symbol names are the durable part, so
+<code>grep -r "&lt;symbol&gt;"</code> if a path has drifted.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Concern</th>
+<th style="text-align: left;">File</th>
+<th style="text-align: left;">Symbol to look for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">The unified step that mixes prefill and decode</td>
+<td style="text-align: left;"><code>vllm/v1/core/sched/scheduler.py</code></td>
+<td style="text-align: left;"><code>Scheduler.schedule</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Per-step token budget (the chunked-prefill knob)</td>
+<td style="text-align: left;"><code>vllm/config.py</code></td>
+<td style="text-align: left;"><code>SchedulerConfig.max_num_batched_tokens</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Batch construction and the forward pass</td>
+<td style="text-align: left;"><code>vllm/v1/worker/gpu_model_runner.py</code></td>
+<td style="text-align: left;"><code>GPUModelRunner.execute_model</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Attention dispatch, prefill vs decode paths</td>
+<td style="text-align: left;"><code>vllm/v1/attention/backends/flash_attn.py</code></td>
+<td style="text-align: left;"><code>FlashAttentionImpl.forward</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Where the phase distinction becomes metadata</td>
+<td style="text-align: left;"><code>vllm/v1/attention/backends/utils.py</code></td>
+<td style="text-align: left;"><code>CommonAttentionMetadata</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">TTFT / ITL measurement harness</td>
+<td style="text-align: left;"><code>benchmarks/benchmark_serving.py</code></td>
+<td style="text-align: left;"><code>--metric-percentiles</code>, or <code>vllm bench serve</code></td>
+</tr>
+</tbody>
+</table>
+<p>The most instructive twenty minutes you can spend in that list is reading <code>Scheduler.schedule</code> with
+this note open, watching a single token budget get divided between waiting prefills and running
+decodes. Every trade-off in Part 6 is a branch in that function.</p>
+<hr />
+<h2 id="common-follow-up-questions">Common Follow-Up Questions<a class="headerlink" href="#common-follow-up-questions" title="Permanent link">&para;</a></h2>
+<p><strong>1. Why doesn't the parameter count appear in the arithmetic-intensity formula? Doesn't a bigger
+model strain memory more?</strong>
+Bigger models move more bytes <em>and</em> do proportionally more FLOPs, so the ratio is unchanged —
+<span class="arithmatex">\(I = 2N/w\)</span> regardless of <span class="arithmatex">\(P\)</span>. A 7B and a 700B model at batch 32 are both at intensity ~32 and both
+use ~11% of an H100's arithmetic. What <span class="arithmatex">\(P\)</span> changes is the <em>absolute</em> step time (a 70B model's decode
+step reads ~9× more bytes than an 8B's) and therefore ITL and throughput. Intensity tells you which
+resource binds; <span class="arithmatex">\(P\)</span> tells you how much of it you consume.</p>
+<p><strong>2. If decode is memory-bandwidth-bound, why does tensor parallelism speed it up? You are not
+adding bandwidth to a GPU.</strong>
+You are adding GPUs, and therefore adding <em>aggregate</em> bandwidth. With TP=8, each GPU reads 1/8 of
+the weights and 1/8 of the KV heads, so the bytes on each GPU's critical path drop 8×. The cost is
+two all-reduces per layer; on NVLink those add roughly 0.8–1.6 ms per step for a 70B-shaped model,
+so scaling is sublinear and eventually stops. Over Ethernet instead of NVLink the collective cost
+dominates entirely, which is why TP is confined to one NVLink domain (<a href="../07_parallelism/">Note 7</a>).</p>
+<p><strong>3. Does FP8 change the batch size at which decode becomes compute-bound?</strong>
+For true W8A8 (weights <em>and</em> activations in FP8), no — and this surprises people. FP8 halves the
+bytes, doubling intensity to <span class="arithmatex">\(2N\)</span>; but H100's FP8 tensor cores also double peak FLOP/s, raising the
+ridge point from 295 to ~591. Both sides double, so the crossover stays at <span class="arithmatex">\(N \approx 295\)</span> tokens
+per pass. What FP8 buys is a <strong>2× faster memory-bound regime</strong>, not a shift in where that regime
+ends. Weight-only INT4 is the opposite case: intensity becomes <span class="arithmatex">\(4N\)</span> but the GEMM still executes at
+bf16 rate after dequantization, so the ridge point is unchanged and the crossover falls to <span class="arithmatex">\(N
+\approx 74\)</span> — which is exactly why W4A16 reverses and becomes <em>slower</em> than bf16 at large batch.</p>
+<p><strong>4. Someone reports 9% MFU on a decode-only benchmark and calls it a bug. Are they right?</strong>
+No. At batch 32 the theoretical ceiling on decode MFU is <span class="arithmatex">\(32/295 = 11\%\)</span>, so 9% is roughly 80% of
+the achievable maximum — a healthy server. The right metric is MBU: bytes the model must read per
+step divided by step time, over peak bandwidth. Expect 60–80%. If MBU is also low, <em>then</em> there is
+a real problem, and the causes are kernel launch overhead, collectives, sampling, or scheduler gaps
+rather than anything about the model.</p>
+<p><strong>5. Is TTFT linear or quadratic in prompt length?</strong>
+Both, in different regimes. Prefill FLOPs are <span class="arithmatex">\(2PS\)</span> (linear, weights) plus <span class="arithmatex">\(\approx 2 n_L S^2 d\)</span>
+(quadratic, attention). The terms are equal at <span class="arithmatex">\(S \approx P/(n_L d)\)</span>: about 61K tokens for Llama 3
+8B and 107K for 70B. Below ~8K context the quadratic term is under 15% and TTFT is effectively
+linear; above ~32K it dominates and TTFT curves upward. Under production load, though, both terms
+are often smaller than the queue wait, which is why the diagnostic order is queue → prefill kernel,
+not the reverse.</p>
+<p><strong>6. A vendor offers a chip with double the FLOPs and the same HBM bandwidth. What happens to your
+serving?</strong>
+Prefill roughly halves in time; TTFT improves. Decode is unchanged at any realistic batch size,
+because you were never using the FLOPs you had — ITL and per-sequence throughput move by
+approximately zero. The ridge point doubles, so the batch size needed to become compute-bound
+doubles too, which slightly <em>widens</em> the speculative-decoding sweet spot. Whether this chip is worth
+buying is entirely a question of your prompt-to-generation ratio, and for chat-shaped traffic
+(99% of wall clock in decode) the answer is usually no.</p>
+<p><strong>7. Why does one long-context request in a batch slow down every other request in it?</strong>
+The decode step is synchronous across the batch: every sequence's token is produced in the same
+forward pass, and the step cannot finish until the slowest component does. A 128K-context sequence
+contributes ~16 GB of KV reads to an 8B model's step, more than the 16.1 GB of weights, so the step
+time roughly doubles — for everyone in the batch. This is why latency isolation in LLM serving is a
+memory-bandwidth problem, and why production schedulers cap per-request context or route long
+requests to separate pools.</p>
+<p><strong>8. If prefill is compute-bound, why is my GPU only at 45% utilization during prefill?</strong>
+First, <code>nvidia-smi</code> "GPU utilization" means "a kernel was resident," not "the tensor cores were
+busy" — it is nearly useless here; use DCGM's <code>SM_ACTIVE</code> and <code>TENSOR_ACTIVE</code> or Nsight instead.
+Second, prefill is only compute-bound in the aggregate: the attention kernel within it can still be
+memory-bound at short contexts, and the gaps between kernels (sampling, Python overhead, small
+elementwise ops) are pure latency. Realistic prefill MFU is 40–70%; if you see under 30%, look for
+undersized chunks — a <code>max_num_batched_tokens</code> of 512 gives intensity 512, above the ridge but with
+poor GEMM shapes and high per-step overhead.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

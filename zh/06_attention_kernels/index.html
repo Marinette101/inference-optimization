@@ -1,0 +1,1667 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU">
+      
+      
+        <meta name="author" content="linghuanym">
+      
+      
+        <link rel="canonical" href="https://marinette101.github.io/inference-optimization/zh/06_attention_kernels/">
+      
+      
+        <link rel="prev" href="../05_quantization/">
+      
+      
+        <link rel="next" href="../07_parallelism/">
+      
+      
+        
+          <link rel="alternate" href="../../06_attention_kernels/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>笔记 6 - 注意力内核：FlashAttention 与在线 Softmax - LLM Inference Performance & Cost Optimization</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/custom.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#6flashattention-softmax" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../" title="LLM Inference Performance &amp; Cost Optimization" class="md-header__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            LLM Inference Performance & Cost Optimization
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              笔记 6 - 注意力内核：FlashAttention 与在线 Softmax
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../06_attention_kernels/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/vllm-project/vllm" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="LLM Inference Performance &amp; Cost Optimization" class="md-nav__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    LLM Inference Performance & Cost Optimization
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/vllm-project/vllm" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    问题陈述与课程大纲
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_prefill_vs_decode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 1 - Prefill 与 Decode：两台不同的机器
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_batching/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 2 - 批处理：吞吐/延迟曲面
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_kv_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 3 - KV Cache：真正的容量约束
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../04_diagnostic_playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 4 - 诊断手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../05_quantization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 5 - 量化：每一种到底买到了什么
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 6 - 注意力内核：FlashAttention 与在线 Softmax
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 6 - 注意力内核：FlashAttention 与在线 Softmax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第一部分：问题
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第一部分：问题">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11-s-times-s" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 标准注意力会实体化一个 \(S \times S\) 矩阵
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 显存代价同样让人无法接受
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#softmax" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二部分：在线 Softmax
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第二部分：在线 Softmax">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-max" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 那个 max 到底为什么在那
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 单遍递推
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 走一遍数值合并
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#24" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4 让其余一切成为可能的那个性质
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#io" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第三部分：分块与 IO 复杂度
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第三部分：分块与 IO 复杂度">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 循环结构
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-io" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 IO 复杂度结论
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-flops" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 为什么非矩阵乘的 FLOPs 很贵
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#flashattention-2-3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第四部分：FlashAttention-2 与 -3
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decode-flashdecoding" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第五部分：Decode 的问题与 FlashDecoding
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#flashattention-pagedattention" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第六部分：FlashAttention 与 PagedAttention
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第六部分：FlashAttention 与 PagedAttention">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        这些东西在哪
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常见追问
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../07_parallelism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 7 - 面向服务的并行策略
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../08_speculative_decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 8 - 投机解码
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../09_confidential_computing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 9 - 机密计算的开销落在哪里
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../10_disaggregated_serving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 10 - Prefill/Decode 分离式服务
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../11_cost_modeling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 11 - 成本建模
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../12_hands_on_lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 12 - 动手实验手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_numbers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 A - 必须背下来的数字
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_interview_checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 B - 面试就绪自查清单
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_reading_list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 C - 一手资料阅读清单
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第一部分：问题
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第一部分：问题">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11-s-times-s" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 标准注意力会实体化一个 \(S \times S\) 矩阵
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 显存代价同样让人无法接受
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#softmax" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二部分：在线 Softmax
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第二部分：在线 Softmax">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-max" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 那个 max 到底为什么在那
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 单遍递推
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 走一遍数值合并
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#24" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4 让其余一切成为可能的那个性质
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#io" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第三部分：分块与 IO 复杂度
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第三部分：分块与 IO 复杂度">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 循环结构
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-io" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 IO 复杂度结论
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-flops" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 为什么非矩阵乘的 FLOPs 很贵
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#flashattention-2-3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第四部分：FlashAttention-2 与 -3
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#decode-flashdecoding" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第五部分：Decode 的问题与 FlashDecoding
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#flashattention-pagedattention" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第六部分：FlashAttention 与 PagedAttention
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第六部分：FlashAttention 与 PagedAttention">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        这些东西在哪
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常见追问
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="6flashattention-softmax">笔记 6：注意力内核——FlashAttention 与在线 Softmax<a class="headerlink" href="#6flashattention-softmax" title="Permanent link">&para;</a></h1>
+<p>FlashAttention 常被描述成「一个更快的注意力算法」，而这把机制说反了。它执行的浮点运算次数<strong>和标准注意力完全一样</strong>——反向传播里还更多一些——但它就是更快。加速<strong>完全来自「不把一个巨大的中间矩阵写回 HBM」</strong>，这与本套笔记里贯穿始终的「访存 vs 计算」逻辑是同一套，只是下沉了一层、落到了 kernel 上。</p>
+<p>本篇严格推导<strong>在线 softmax</strong>（含数值稳定性论证），用数字走一遍合并过程，算出 <strong>FlashAttention 的 IO 复杂度</strong>，解释 <strong>FlashAttention-2 与 -3</strong> 改了什么、为什么改，覆盖 <strong>decode 阶段的变体</strong>，并把 FlashAttention 与解决完全不同问题的 <strong>PagedAttention</strong> 区分开。</p>
+<div class="admonition info">
+<p class="admonition-title">溯源信息</p>
+<p>算法出自 Dao 等人的 <em>FlashAttention</em>（NeurIPS 2022）、<em>FlashAttention-2</em>（2023）与 <em>FlashAttention-3</em>（2024）；在线 softmax 出自 Milakov &amp; Gimelshein（2018）。SRAM 大小与吞吐比值按架构区分，在正文中标注。</p>
+</div>
+<hr />
+<h2 id="_1">第一部分：问题<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<h3 id="11-s-times-s">1.1 标准注意力会实体化一个 <span class="arithmatex">\(S \times S\)</span> 矩阵<a class="headerlink" href="#11-s-times-s" title="Permanent link">&para;</a></h3>
+<p>教科书实现，逐 head：</p>
+<div class="highlight"><pre><span></span><code><span class="n">S</span> <span class="o">=</span> <span class="n">Q</span> <span class="o">@</span> <span class="n">K</span><span class="o">.</span><span class="n">T</span> <span class="o">/</span> <span class="n">sqrt</span><span class="p">(</span><span class="n">d</span><span class="p">)</span>      <span class="c1"># (N, N)  ← 写入 HBM</span>
+<span class="n">P</span> <span class="o">=</span> <span class="n">softmax</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>     <span class="c1"># (N, N)  ← 从 HBM 读，再写回 HBM</span>
+<span class="n">O</span> <span class="o">=</span> <span class="n">P</span> <span class="o">@</span> <span class="n">V</span>                  <span class="c1"># (N, d)  ← P 又一次从 HBM 读</span>
+</code></pre></div>
+<p>两次 GEMM 是张量核心的活。夹在中间的一切都是对一个 <span class="arithmatex">\(N \times N\)</span> 矩阵的访存流量。<span class="arithmatex">\(N = 8192\)</span>、fp16 时，这个矩阵<strong>每 head 每层</strong>是 134 MB——而它被写、读、写、再读一遍。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">开销</th>
+<th style="text-align: right;"><span class="arithmatex">\(N = 8192\)</span>、<span class="arithmatex">\(d = 128\)</span>、32 heads、单层</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">有效 FLOPs</td>
+<td style="text-align: right;"><span class="arithmatex">\(4 N^2 d \approx 3.4 \times 10^{11}\)</span></td>
+</tr>
+<tr>
+<td style="text-align: left;">HBM 流量（标准实现）</td>
+<td style="text-align: right;">约 4 × 134 MB × 32 heads ≈ <strong>17 GB</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">算术强度</td>
+<td style="text-align: right;"><span class="arithmatex">\(3.4 \times 10^{11} / 1.7 \times 10^{10} \approx 20\)</span> <strong>FLOP/byte</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>强度 20，对 ridge point 295。</strong> 标准注意力 memory-bound 了 15 倍，而它执行的 FLOPs 并不是它慢的原因。</p>
+<h3 id="12">1.2 显存代价同样让人无法接受<a class="headerlink" href="#12" title="Permanent link">&para;</a></h3>
+<p>除了速度，那个 <span class="arithmatex">\(O(N^2)\)</span> 的中间量还得<strong>装得下</strong>。<span class="arithmatex">\(N = 8192\)</span>、32 heads 时，<strong>一层</strong>的分数矩阵就是 <strong>4.3 GB</strong> 的激活显存。这就是 2022 年之前长上下文训练和推理不可行的原因——不是因为算术太贵，而是因为中间量放不下。FlashAttention 把注意力的激活显存降到 <span class="arithmatex">\(O(N)\)</span>，而这个改变可以说比加速更有后果。</p>
+<hr />
+<h2 id="softmax">第二部分：在线 Softmax<a class="headerlink" href="#softmax" title="Permanent link">&para;</a></h2>
+<p>要给注意力分块，就必须在<strong>还没看到整行之前</strong>就对该行算 softmax，因为这一行是一次一个 key block 处理的。而 softmax 看起来禁止这么做：分母是对所有元素求和，用于稳定性的 max 也是对所有元素取最大。在线 softmax 就是让这件事成为可能的技巧。</p>
+<h3 id="21-max">2.1 那个 max 到底为什么在那<a class="headerlink" href="#21-max" title="Permanent link">&para;</a></h3>
+<p>数学上朴素的 softmax 是</p>
+<div class="arithmatex">\[
+\text{softmax}(x)_i = \frac{e^{x_i}}{\sum_j e^{x_j}}
+\]</div>
+<p>而它在浮点里不可用。fp16 能表示的最大值是 65,504，所以 <span class="arithmatex">\(x &gt; \ln(65504) \approx 11.09\)</span> 时 <span class="arithmatex">\(e^{x}\)</span> 就溢出。训练好的模型里注意力 logits 动辄到 20–50，而 fp32 的界限也只是 <span class="arithmatex">\(x &gt; 88\)</span>。<strong>溢出产生 <code>inf</code>，<code>inf/inf</code> 产生 <code>NaN</code>，模型输出就被摧毁了</strong>——不是退化，是摧毁。</p>
+<p>安全形式减去逐行最大值：</p>
+<div class="arithmatex">\[
+\text{softmax}(x)_i = \frac{e^{x_i - m}}{\sum_j e^{x_j - m}}, \qquad m = \max_j x_j
+\]</div>
+<p>数学上完全等价——<span class="arithmatex">\(e^{-m}\)</span> 因子上下约掉——但现在每个指数的自变量都 <span class="arithmatex">\(\leq 0\)</span>，所以每个 <span class="arithmatex">\(e^{x_i - m} \in (0, 1]\)</span>。<strong>溢出在结构上变得不可能。</strong> 极负的自变量会下溢，但下溢到零的那一项本来就几乎没有贡献，所以是良性的。这种不对称——溢出是灾难、下溢无害——正是「减最大值」而不是比如「除以某个范数」的全部理由。</p>
+<p>代价是安全形式需要<strong>三遍</strong>扫过整行：一遍求 max、一遍求和、一遍归一化。对一个存在 HBM 里的 <span class="arithmatex">\(N \times N\)</span> 矩阵扫三遍，恰恰是我们想避免的事。</p>
+<h3 id="22">2.2 单遍递推<a class="headerlink" href="#22" title="Permanent link">&para;</a></h3>
+<p>维护一个运行 max <span class="arithmatex">\(m\)</span> 和一个运行 sum <span class="arithmatex">\(\ell\)</span>，每当 max 移动时就修正 <span class="arithmatex">\(\ell\)</span>。处理第 <span class="arithmatex">\(t\)</span> 块（局部 max 为 <span class="arithmatex">\(m^{(t)}\)</span>、局部和为 <span class="arithmatex">\(\ell^{(t)}\)</span>）：</p>
+<div class="arithmatex">\[
+m_{\text{new}} = \max(m_{\text{old}},\, m^{(t)})
+$$
+$$
+\ell_{\text{new}} = e^{\,m_{\text{old}} - m_{\text{new}}}\,\ell_{\text{old}} \;+\; e^{\,m^{(t)} - m_{\text{new}}}\,\ell^{(t)}
+\]</div>
+<p>因子 <span class="arithmatex">\(e^{m_{\text{old}} - m_{\text{new}}}\)</span> 把此前累积的一切<strong>追溯地</strong>重新以新的最大值为基准。两个修正因子在构造上都 <span class="arithmatex">\(\leq 1\)</span>，所以这个递推<strong>永远不会放大</strong>——稳定性保证在重构之后完好无损。</p>
+<p>FlashAttention 的贡献是把同样的重缩放推广到<strong>输出累加器</strong>上，让 <span class="arithmatex">\(P V\)</span> 乘积也能增量累加：</p>
+<div class="arithmatex">\[
+O_{\text{new}} = e^{\,m_{\text{old}} - m_{\text{new}}}\, O_{\text{old}} \;+\; e^{\,m^{(t)} - m_{\text{new}}}\, P^{(t)} V^{(t)}
+\]</div>
+<p>对 <span class="arithmatex">\(\ell\)</span> 的除法推迟到最后一步。<strong>至此注意力变成了一次从不实体化分数矩阵的单遍流式计算</strong>，只需要 <span class="arithmatex">\(O(B_r \times d)\)</span> 的累加器状态。</p>
+<h3 id="23">2.3 走一遍数值合并<a class="headerlink" href="#23" title="Permanent link">&para;</a></h3>
+<p>取四个 logits <span class="arithmatex">\(x = [1, 3, 2, 8]\)</span>，分成两块。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: right;">块 A <span class="arithmatex">\(= [1, 3]\)</span></th>
+<th style="text-align: right;">块 B <span class="arithmatex">\(= [2, 8]\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">局部 max <span class="arithmatex">\(m\)</span></td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">8</td>
+</tr>
+<tr>
+<td style="text-align: left;">局部 <span class="arithmatex">\(\ell\)</span></td>
+<td style="text-align: right;"><span class="arithmatex">\(e^{-2} + e^{0} = 1.1353\)</span></td>
+<td style="text-align: right;"><span class="arithmatex">\(e^{-6} + e^{0} = 1.00248\)</span></td>
+</tr>
+</tbody>
+</table>
+<p>合并：</p>
+<div class="arithmatex">\[
+m = \max(3, 8) = 8
+$$
+$$
+\ell = e^{3-8}(1.1353) + e^{8-8}(1.00248) = 0.006738 \times 1.1353 + 1.00248 = 1.010129
+\]</div>
+<p>直接计算作为校验：<span class="arithmatex">\(m = 8\)</span>，<span class="arithmatex">\(\ell = e^{-7} + e^{-5} + e^{-6} + e^{0} = 0.000912 + 0.006738 + 0.002479 + 1 = 1.010129\)</span>。<strong>完全一致</strong>——在线 softmax <strong>不是</strong>近似。这一点值得明确说出来，因为人们会想当然地以为流式重构必然要牺牲精度，而它没有。</p>
+<h3 id="24">2.4 让其余一切成为可能的那个性质<a class="headerlink" href="#24" title="Permanent link">&para;</a></h3>
+<p>这个合并算子是<strong>可结合的</strong>：把 <span class="arithmatex">\((m_1, \ell_1, O_1)\)</span> 与 <span class="arithmatex">\((m_2, \ell_2, O_2)\)</span> 合并，任何分组顺序都给出相同结果。于是注意力变成了一次<strong>归约</strong>，而归约可以自由地并行与组合。这一条代数事实在现代服务里被复用了三次：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">复用</th>
+<th style="text-align: left;">切分的是什么</th>
+<th style="text-align: left;">为什么重要</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>FlashAttention</strong></td>
+<td style="text-align: left;">单个 query tile 内的 key block</td>
+<td style="text-align: left;">从不实体化 <span class="arithmatex">\(S \times S\)</span></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>FlashDecoding / split-K</strong></td>
+<td style="text-align: left;">KV 序列，跨 SM 切分</td>
+<td style="text-align: left;">query 长度为 1 时恢复并行度（§5）</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Cascade / 共享前缀注意力</strong></td>
+<td style="text-align: left;">共享前缀 vs 私有后缀</td>
+<td style="text-align: left;">每个 batch 读一次共享前缀，而不是每条序列各读一次（<a href="../03_kv_cache/">笔记 3 §4.3</a>）</td>
+</tr>
+</tbody>
+</table>
+<p>如果本篇除了稳定性论证之外只能记住一件事，就记这个：<strong>在线 softmax 把注意力变成了一次可结合的归约</strong>，之后所有的注意力优化都是对这一点的利用。</p>
+<hr />
+<h2 id="io">第三部分：分块与 IO 复杂度<a class="headerlink" href="#io" title="Permanent link">&para;</a></h2>
+<h3 id="31">3.1 循环结构<a class="headerlink" href="#31" title="Permanent link">&para;</a></h3>
+<pre class="mermaid"><code>flowchart TD
+    subgraph HBM ["HBM · 慢、大"]
+        QK["Q, K, V（各 N × d）"]
+        OUT["O（N × d）"]
+    end
+    subgraph SRAM ["SRAM · H100 每 SM 约 228 KB · 快约 100 倍"]
+        QB["Q block（B_r × d）"]
+        KB["K,V block（B_c × d）"]
+        ACC["累加器：O_i, m_i, ℓ_i"]
+    end
+    QK --&gt;|"每次外层迭代加载一次"| QB
+    QK --&gt;|"每次内层迭代加载"| KB
+    QB --&gt; ACC
+    KB --&gt; ACC
+    ACC --&gt;|"内层循环结束后写一次"| OUT</code></pre>
+<div class="highlight"><pre><span></span><code>对每个 query block i:                    # 外层循环，B_r 行 Q
+    把 Q_i 载入 SRAM；初始化 O_i, m_i, ℓ_i
+    对每个 key block j:                  # 内层循环，B_c 个 key
+        把 K_j, V_j 载入 SRAM
+        S_ij = Q_i K_jᵀ / √d            # 留在 SRAM——从不接触 HBM
+        m_new = max(m_i, rowmax(S_ij))
+        P_ij  = exp(S_ij − m_new)
+        O_i   = O_i · exp(m_i − m_new) + P_ij V_j
+        ℓ_i   = ℓ_i · exp(m_i − m_new) + rowsum(P_ij)
+        m_i   = m_new
+    把 O_i / ℓ_i 写回 HBM                # 每个 query block 只写一次
+</code></pre></div>
+<p>块大小的选取要让 <span class="arithmatex">\(Q_i\)</span>、<span class="arithmatex">\(K_j\)</span>、<span class="arithmatex">\(V_j\)</span> 和累加器装进 SRAM。<span class="arithmatex">\(B_r = B_c = 128\)</span>、<span class="arithmatex">\(d = 128\)</span>、fp16 时约为 <span class="arithmatex">\(4 \times 128 \times 128 \times 2 = 131\)</span> KB，在 H100 每 SM 228 KB 的共享内存里绰绰有余，在 A100 的 164 KB 里则很紧。<strong>真正决定块大小的是 occupancy</strong>，这就是为什么 FlashAttention 调优出的 tile 尺寸会因架构、因 head 维度而异。</p>
+<h3 id="32-io">3.2 IO 复杂度结论<a class="headerlink" href="#32-io" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: left;">HBM 访问量</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">标准注意力</td>
+<td style="text-align: left;"><span class="arithmatex">\(\Theta(N d + N^2)\)</span></td>
+</tr>
+<tr>
+<td style="text-align: left;">FlashAttention</td>
+<td style="text-align: left;"><span class="arithmatex">\(\Theta(N^2 d^2 M^{-1})\)</span>，<span class="arithmatex">\(M\)</span> 为 SRAM 以元素计的容量</td>
+</tr>
+</tbody>
+</table>
+<p>比值是 <span class="arithmatex">\(d^2 / M\)</span>。<span class="arithmatex">\(d = 128\)</span>、<span class="arithmatex">\(M \approx 10^5\)</span> 元素时，即 <span class="arithmatex">\(16384/10^5 \approx 0.16\)</span>——大约是 <strong>HBM 流量降到 1/6</strong>，而且随 SRAM 变大还会更好。注意力 kernel 上实测的墙钟加速是 2–4×，6× 与 2–4× 之间的差距，是因为流量降下来之后 kernel 就不再纯粹受 IO 限制了。</p>
+<p><strong>FLOPs 没变。</strong> 前向执行的正是同样的 <span class="arithmatex">\(4N^2d\)</span> 次运算；反向执行得<strong>更多</strong>，因为它从保存的 <span class="arithmatex">\((m, \ell)\)</span> 统计量<strong>重算</strong>分数和概率，而不是把保存的矩阵读回来。FlashAttention 用额外的算术换更少的访存——在 ridge point 是几百 FLOP/byte 的硬件上这是正确的交易，也是最能证明你理解它是什么的那一句话。</p>
+<h3 id="33-flops">3.3 为什么非矩阵乘的 FLOPs 很贵<a class="headerlink" href="#33-flops" title="Permanent link">&para;</a></h3>
+<p>一个被低估的细节，它解释了 FlashAttention-2 的设计。在 A100 上，张量核心矩阵乘跑 312 TFLOP/s，而非矩阵乘的 FP32 只有 19.5 TFLOP/s——<strong>16 倍的罚金</strong>。每一次 <code>exp</code>、每一次重缩放、每一次 rowmax 都按这个速率计费。一个按次数算只有 1% 是非矩阵乘 FLOPs 的 kernel，可能把 14% 的时间花在它们身上。</p>
+<p>这就是为什么 FlashAttention-2 的头号改动是<strong>把重缩放移出内层循环</strong>：不再对每个 key block 都缩放 <span class="arithmatex">\(O_i\)</span>，而是先不缩放地累加、最后统一修正一次。纯粹是记账方式的改变，值约 2×。</p>
+<hr />
+<h2 id="flashattention-2-3">第四部分：FlashAttention-2 与 -3<a class="headerlink" href="#flashattention-2-3" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">版本</th>
+<th style="text-align: left;">关键改动</th>
+<th style="text-align: left;">达到峰值的比例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>FA-1</strong>（2022）</td>
+<td style="text-align: left;">分块 + 在线 softmax；<span class="arithmatex">\(O(N)\)</span> 显存</td>
+<td style="text-align: left;">A100 上约 25–40%</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>FA-2</strong>（2023）</td>
+<td style="text-align: left;">减少非矩阵乘 FLOPs；沿序列长度并行（不只是 batch × heads）；改进 warp 划分以削减共享内存流量</td>
+<td style="text-align: left;">A100 上约 50–70%</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>FA-3</strong>（2024）</td>
+<td style="text-align: left;">Hopper 专属：TMA 异步拷贝、warp specialization（生产者/消费者）、<strong>让 softmax 与 GEMM 重叠</strong>、FP8 支持</td>
+<td style="text-align: left;">约 H100 bf16 峰值的 75%（约 740 TFLOP/s）</td>
+</tr>
+</tbody>
+</table>
+<p>FA-3 的核心想法值得能说出来，因为它与前两代是<strong>性质不同</strong>的优化。<strong>Softmax 和 GEMM 跑在不同的硬件单元上</strong>——指数运算在特殊函数单元上，矩阵乘在张量核心上。在 FA-2 里它们串行：算 <span class="arithmatex">\(S\)</span>、对它做 softmax、再乘 <span class="arithmatex">\(V\)</span>。FA-3 做 warp specialization，让一组 warp 为第 <span class="arithmatex">\(j\)</span> 块跑 softmax、另一组同时为第 <span class="arithmatex">\(j+1\)</span> 块跑 GEMM，把 softmax 延迟藏在张量核心工作的背后。这是跨功能单元的指令级流水化，而它之所以可能，正是因为在线 softmax 的形式让各块彼此独立。</p>
+<p>FA-2 的并行化改动对<strong>服务</strong>而言尤其重要，比听起来更重要：FA-1 只沿 batch × heads 并行，训练时绰绰有余，但对一台 batch 为 4 的推理服务器来说，是在 132 个 SM 的 H100 上跑 4 × 32 = 128 个 block。加上序列长度并行，恰好修好了「长序列、小 batch」这个情形——而那正是单个长请求的 prefill。</p>
+<hr />
+<h2 id="decode-flashdecoding">第五部分：Decode 的问题与 FlashDecoding<a class="headerlink" href="#decode-flashdecoding" title="Permanent link">&para;</a></h2>
+<p>上面的一切都在优化「有很多 query 行」的 kernel。<strong>而在 decode 里每条序列恰好只有一行 query</strong>，结构因此变了性质：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: left;">Prefill 注意力</th>
+<th style="text-align: left;">Decode 注意力</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Query 行数</td>
+<td style="text-align: left;"><span class="arithmatex">\(N\)</span>（数千）</td>
+<td style="text-align: left;">每条序列 1 行</td>
+</tr>
+<tr>
+<td style="text-align: left;">工作形状</td>
+<td style="text-align: left;"><span class="arithmatex">\(N \times N\)</span> 分数</td>
+<td style="text-align: left;"><span class="arithmatex">\(1 \times S\)</span> 分数</td>
+</tr>
+<tr>
+<td style="text-align: left;">算术强度</td>
+<td style="text-align: left;">约 20，memory-bound 但并行度充足</td>
+<td style="text-align: left;"><strong>约 1（MHA）到约 8（GQA）</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">可用并行度</td>
+<td style="text-align: left;">batch × heads × query block</td>
+<td style="text-align: left;"><strong>只有 batch × heads</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">瓶颈</td>
+<td style="text-align: left;">分数矩阵的 HBM 流量</td>
+<td style="text-align: left;">KV cache 的 HBM 流量</td>
+</tr>
+</tbody>
+</table>
+<p>batch 4、32 heads 时是 128 个并行 block，而 GPU 有 132 个 SM——差不多每个 SM 一个 block，没有余量去掩盖访存延迟。GPU 就在等 KV 读取。</p>
+<p><strong>FlashDecoding</strong> 通过切分 KV 序列本身来修这个问题。每个切片在自己那段 KV cache 上并行算出部分的 <span class="arithmatex">\((O, m, \ell)\)</span>，再用 §2.2 里<strong>完全相同</strong>的合并规则拼起来——这正是可结合性在兑现价值。batch 4、32 heads、8 个 KV 切分时，并行度升到 1,024 个 block，SM 被填满。</p>
+<p>它起作用的区间很明确、值得点名：<strong>小 batch、长上下文。</strong> 大 batch 时 batch × heads 已经填满 GPU，切分只增加归约开销。这就是为什么引擎会按阶段、按形状分派不同的注意力 kernel，而不是只用一个实现，也是为什么「注意力后端的选择」可能是一个真实的性能变量。</p>
+<hr />
+<h2 id="flashattention-pagedattention">第六部分：FlashAttention 与 PagedAttention<a class="headerlink" href="#flashattention-pagedattention" title="Permanent link">&para;</a></h2>
+<p>这两个经常被混为一谈。它们解决的是无关的问题，而且是<strong>一起用</strong>的。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: left;"><strong>FlashAttention</strong></th>
+<th style="text-align: left;"><strong>PagedAttention</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">解决的问题</td>
+<td style="text-align: left;">分数矩阵的 HBM 流量与 <span class="arithmatex">\(O(N^2)\)</span> 显存</td>
+<td style="text-align: left;">连续预分配 KV 造成的容量浪费</td>
+</tr>
+<tr>
+<td style="text-align: left;">优化的资源</td>
+<td style="text-align: left;">带宽与激活显存</td>
+<td style="text-align: left;"><strong>容量</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">机制</td>
+<td style="text-align: left;">分块 + 在线 softmax；分数从不离开 SRAM</td>
+<td style="text-align: left;">Block table 间接寻址；KV 非连续存放</td>
+</tr>
+<tr>
+<td style="text-align: left;">主要收益</td>
+<td style="text-align: left;">注意力 kernel 上 2–4×；<span class="arithmatex">\(O(N)\)</span> 显存</td>
+<td style="text-align: left;">并发序列数约 4×</td>
+</tr>
+<tr>
+<td style="text-align: left;">阶段</td>
+<td style="text-align: left;">两者皆有；prefill 收益最大</td>
+<td style="text-align: left;">Decode（它讲的是 KV <strong>怎么存</strong>）</td>
+</tr>
+<tr>
+<td style="text-align: left;">可组合？</td>
+<td style="text-align: left;"><strong>可以</strong>——生产 kernel 就是「分页版 FlashAttention」</td>
+<td style="text-align: left;">可以</td>
+</tr>
+</tbody>
+</table>
+<p>一句话区分：<strong>FlashAttention 改变的是注意力「怎么算」；PagedAttention 改变的是 KV cache「怎么存」。</strong> 现代 vLLM 跑的是接受 block table 的 FlashAttention 系列 kernel，两者兼得。能说出「它们是正交的，不是互相竞争的替代品」，是一个小而可靠的信号。</p>
+<h3 id="_2">这些东西在哪<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">关注点</th>
+<th style="text-align: left;">位置</th>
+<th style="text-align: left;">符号</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">vLLM 注意力后端</td>
+<td style="text-align: left;"><code>vllm/v1/attention/backends/flash_attn.py</code></td>
+<td style="text-align: left;"><code>FlashAttentionImpl.forward</code>、<code>FlashAttentionMetadata</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">后端选择逻辑</td>
+<td style="text-align: left;"><code>vllm/attention/selector.py</code></td>
+<td style="text-align: left;"><code>get_attn_backend</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">备选后端</td>
+<td style="text-align: left;"><code>vllm/v1/attention/backends/flashinfer.py</code></td>
+<td style="text-align: left;"><code>FlashInferImpl</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">参考 kernel</td>
+<td style="text-align: left;"><code>flash-attn</code> 包</td>
+<td style="text-align: left;"><code>flash_attn/flash_attn_interface.py</code>；CUDA 在 <code>csrc/</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">最易读的实现</td>
+<td style="text-align: left;">Triton 教程</td>
+<td style="text-align: left;"><code>06-fused-attention.py</code>——真正读懂这个算法最快的地方</td>
+</tr>
+</tbody>
+</table>
+<p>Triton 的 fused-attention 教程确实是理解它最快的路径：大约 200 行类 Python 代码，在线 softmax 递推就明明白白地写在内层循环里。</p>
+<div class="admonition quote">
+<p class="admonition-title">把这段说出来</p>
+<p>FlashAttention 执行的 FLOPs 和标准注意力一样多——反向还更多——而它更快，是因为它从不把 <span class="arithmatex">\(N \times N\)</span> 的分数矩阵写进 HBM。标准注意力的算术强度约 20，而 ridge point 是 295，所以它 memory-bound 了一个数量级，解法是<strong>少搬字节</strong>而不是<strong>少算数</strong>。使能它的是在线 softmax：维护一个运行 max 和运行 sum，当新的 tile 抬高 max 时，把此前累积的一切乘上 <span class="arithmatex">\(e^{m_{\text{old}} - m_{\text{new}}}\)</span> 重新基准化。这是<strong>精确</strong>的、不是近似的，而且它保住了让 softmax 可用的那个数值稳定性性质——每个指数自变量都 <span class="arithmatex">\(\leq 0\)</span>，溢出在结构上不可能——这很关键，因为 fp16 在 logit 11 就溢出，而真实注意力 logits 能到 20–50。更深一层的推论是这个合并是<strong>可结合的</strong>，于是注意力变成一次归约——而这正是 FlashDecoding 的 KV 切分和 cascade attention 的共享前缀复用得以成立的原因。</p>
+</div>
+<hr />
+<h2 id="_3">常见追问<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<p><strong>1. 解释在线 softmax，以及为什么说 FlashAttention 是 IO 思维。</strong>
+Softmax 为数值稳定需要逐行 max、为归一化需要逐行 sum，朴素做法要扫三遍。在线 softmax 维护运行 max 和 sum，每当新块抬高 max 就把已累积的和与输出乘上 <span class="arithmatex">\(e^{m_{\text{old}} - m_{\text{new}}}\)</span>——于是变成一次流式单遍且结果精确。这让 FlashAttention 能把计算分块、把分数矩阵留在 SRAM 而不是 HBM。FLOPs 不变，只有访存流量下降，降幅约为 <span class="arithmatex">\(d^2/M\)</span>。之所以说是 IO 思维，是因为出发点就是「注意力的算术强度约 20，而 ridge point 约 295」——它从来就不是受算力限制的。</p>
+<p><strong>2. 为什么是减最大值，而不是别的归一化方式？</strong>
+因为失效模式是不对称的。溢出给出 <code>inf</code>、再 <code>inf/inf</code> 给出 <code>NaN</code>，输出被摧毁；下溢给出零，而那一项本来就没有贡献。减最大值保证每个指数自变量 <span class="arithmatex">\(\leq 0\)</span>，让溢出在结构上不可能，同时接受良性的下溢。而余量并不宽裕：fp16 在 logit 约 11.1 处溢出，训练好的注意力 logits 常到 20–50。</p>
+<p><strong>3. FlashAttention 减少 FLOPs 吗？</strong>
+不减。前向执行的正是同样的 <span class="arithmatex">\(4N^2d\)</span> 次运算。反向执行得<strong>更多</strong>，因为它从保存的 <span class="arithmatex">\((m, \ell)\)</span> 统计量重算分数和概率，而不是读回一个存好的矩阵。它用额外算术换更少访存，这在 ridge point 是几百 FLOP/byte 的硬件上是正确的交易，也是本套笔记里「富余的 FLOPs 很便宜」这条通则最干净的例子。</p>
+<p><strong>4. FlashAttention-2 为什么需要沿序列长度并行？</strong>
+FA-1 只沿 batch × heads 并行。训练时 batch 大，这足以填满 GPU；推理时不行——batch 1、32 heads 在 132 SM 的 H100 上只给出 32 个线程块，75% 的机器闲着。加上序列长度并行，恰好修好了「长序列、小 batch」这个形状，而那正是推理真实的形状。</p>
+<p><strong>5. Decode 时注意力有什么不同，怎么修？</strong>
+每条序列只有一行 query 而不是几千行，所以并行度塌缩到 batch × heads，算术强度对 MHA 掉到约 1（GQA-8 约 8）。小 batch 下 GPU 填不满自己。FlashDecoding 把 KV 序列切到多个 SM 上，各自算出部分的 <span class="arithmatex">\((O, m, \ell)\)</span>，再用同一条在线 softmax 规则合并——而这只有在合并可结合时才成立。它在小 batch、长上下文时有用，在大 batch 时纯属开销，所以引擎会按形状选 kernel。</p>
+<p><strong>6. FlashAttention 和 PagedAttention 是竞品吗？</strong>
+不是，它们正交，而且一起用。FlashAttention 改变注意力<strong>怎么算</strong>：分块加在线 softmax，让分数矩阵不进 HBM，买到带宽和 <span class="arithmatex">\(O(N)\)</span> 激活显存。PagedAttention 改变 KV cache <strong>怎么存</strong>：block table 加非连续分配，买到容量因而买到并发。生产上的 vLLM 跑的是分页版 FlashAttention kernel，两者兼得。</p>
+<p><strong>7. 注意力只占我模型 15% 的 FLOPs，却占 prefill 40% 的时间。为什么？你会做什么？</strong>
+因为注意力的算术强度远低于权重 GEMM。GEMM 的强度等于 token 数——几千，compute-bound——而注意力约 20、是 memory-bound 的，所以单位 FLOP 花的时间不成比例地多。先确认真的用上了 FlashAttention 系列 kernel 而不是朴素回退实现，这是常见的配置错误，值好几倍的差距。然后对着架构检查 head 维度和 tile 尺寸，Hopper 上考虑 FA-3。如果上下文长到注意力确实由 <span class="arithmatex">\(O(S^2)\)</span> 主导，剩下的答案就是架构性的：滑动窗口或稀疏注意力。</p>
+<p><strong>8. 在一款假想的「显存带宽无限」的芯片上，FlashAttention 还值得用吗？</strong>
+加速会消失，因为它买到的只有更少的 HBM 流量。但 <span class="arithmatex">\(O(N)\)</span> 的显存收益还在，而且可以说那才是更重要的一半：标准注意力需要 <span class="arithmatex">\(O(N^2)\)</span> 的激活显存，8K 上下文、32 heads 时单层就是 4.3 GB，这是一堵与带宽无关的容量墙。所以在那款芯片上你仍然会用它——为了<strong>装得下</strong>，而不是为了<strong>跑得快</strong>。「带宽收益」与「容量收益」之间的这个区分，正是大多数概述略去的部分。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

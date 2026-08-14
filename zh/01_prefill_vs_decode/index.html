@@ -1,0 +1,2164 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU">
+      
+      
+        <meta name="author" content="linghuanym">
+      
+      
+        <link rel="canonical" href="https://marinette101.github.io/inference-optimization/zh/01_prefill_vs_decode/">
+      
+      
+        <link rel="prev" href="../">
+      
+      
+        <link rel="next" href="../02_batching/">
+      
+      
+        
+          <link rel="alternate" href="../../01_prefill_vs_decode/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>笔记 1 - Prefill 与 Decode：两台不同的机器 - LLM Inference Performance & Cost Optimization</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/custom.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#1prefill-decode" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../" title="LLM Inference Performance &amp; Cost Optimization" class="md-header__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            LLM Inference Performance & Cost Optimization
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              笔记 1 - Prefill 与 Decode：两台不同的机器
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../01_prefill_vs_decode/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/vllm-project/vllm" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="LLM Inference Performance &amp; Cost Optimization" class="md-nav__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    LLM Inference Performance & Cost Optimization
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/vllm-project/vllm" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    问题陈述与课程大纲
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 1 - Prefill 与 Decode：两台不同的机器
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 1 - Prefill 与 Decode：两台不同的机器
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第一部分：每个阶段到底发生了什么
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第一部分：每个阶段到底发生了什么">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 两个阶段的机制
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 每个阶段各自负责的指标
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二部分：推导算术强度
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第二部分：推导算术强度">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 定义
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-transformer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 对 Transformer 权重矩阵的推导
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-n" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 每个阶段的 \(N\) 是什么
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#roofline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第三部分：带真实数字的 Roofline
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第三部分：带真实数字的 Roofline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-ridge-point" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 当前加速卡的 ridge point
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-roofline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 把两个阶段放到 roofline 上
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 每个阶段该用哪个利用率指标
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第四部分：真实模型上的预算算例
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第四部分：真实模型上的预算算例">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41-h100-llama-3-8bdecode-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 单卡 H100 上的 Llama 3 8B：decode step 预算
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42-kv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 交叉点：KV 流量什么时候超过权重流量
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43-8h100tp8-llama-3-70b" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 8×H100（TP=8）上的 Llama 3 70B
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#roofline_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第五部分：注意力有自己独立的 Roofline
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第五部分：注意力有自己独立的 Roofline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-decode-batch-memory-bound" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 Decode 阶段的注意力在任何 batch 下都是 memory-bound
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-gqa-mla" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 GQA 与 MLA 直接改变这个数字
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-prefill-os2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 Prefill 的注意力是 \(O(S^2)\)，最终会占主导
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ttft-itl" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第六部分：为什么 TTFT 和 ITL 的修法互相对立
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#flops" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第七部分：「浪费掉的 FLOPs」台账
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第八部分：这些东西在代码的哪里
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常见追问
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_batching/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 2 - 批处理：吞吐/延迟曲面
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_kv_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 3 - KV Cache：真正的容量约束
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../04_diagnostic_playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 4 - 诊断手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../05_quantization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 5 - 量化：每一种到底买到了什么
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../06_attention_kernels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 6 - 注意力内核：FlashAttention 与在线 Softmax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../07_parallelism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 7 - 面向服务的并行策略
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../08_speculative_decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 8 - 投机解码
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../09_confidential_computing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 9 - 机密计算的开销落在哪里
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../10_disaggregated_serving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 10 - Prefill/Decode 分离式服务
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../11_cost_modeling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 11 - 成本建模
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../12_hands_on_lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 12 - 动手实验手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_numbers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 A - 必须背下来的数字
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_interview_checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 B - 面试就绪自查清单
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_reading_list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 C - 一手资料阅读清单
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第一部分：每个阶段到底发生了什么
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第一部分：每个阶段到底发生了什么">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 两个阶段的机制
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 每个阶段各自负责的指标
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二部分：推导算术强度
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第二部分：推导算术强度">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 定义
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-transformer" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 对 Transformer 权重矩阵的推导
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-n" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 每个阶段的 \(N\) 是什么
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#roofline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第三部分：带真实数字的 Roofline
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第三部分：带真实数字的 Roofline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-ridge-point" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 当前加速卡的 ridge point
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-roofline" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 把两个阶段放到 roofline 上
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 每个阶段该用哪个利用率指标
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第四部分：真实模型上的预算算例
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第四部分：真实模型上的预算算例">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41-h100-llama-3-8bdecode-step" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 单卡 H100 上的 Llama 3 8B：decode step 预算
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42-kv" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 交叉点：KV 流量什么时候超过权重流量
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43-8h100tp8-llama-3-70b" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 8×H100（TP=8）上的 Llama 3 70B
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#roofline_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第五部分：注意力有自己独立的 Roofline
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第五部分：注意力有自己独立的 Roofline">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-decode-batch-memory-bound" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 Decode 阶段的注意力在任何 batch 下都是 memory-bound
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-gqa-mla" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 GQA 与 MLA 直接改变这个数字
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-prefill-os2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 Prefill 的注意力是 \(O(S^2)\)，最终会占主导
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#ttft-itl" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第六部分：为什么 TTFT 和 ITL 的修法互相对立
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#flops" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第七部分：「浪费掉的 FLOPs」台账
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第八部分：这些东西在代码的哪里
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常见追问
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="1prefill-decode">笔记 1：Prefill 与 Decode——两台不同的机器<a class="headerlink" href="#1prefill-decode" title="Permanent link">&para;</a></h1>
+<p>这是其余一切挂靠的那一篇。如果这里的因果模型是扎实的，推理优化的其余部分大多是推论；如果它是模糊的，其余每一篇都会退化成名词表。</p>
+<p>结论很简单，而且一旦把算术摆在面前就再也无法忽视：<strong>一个 Transformer 推理请求的两个阶段受不同资源约束，算术强度相差约两个数量级，因此对相反的干预做出反应。</strong></p>
+<p>本篇覆盖<strong>两个阶段的机制</strong>、<strong>从第一性原理推导算术强度</strong>、<strong>带真实加速卡数字的 roofline</strong>、<strong>Llama 3 8B 与 70B 的 decode step 预算算例</strong>、<strong>为什么注意力有自己独立的 roofline</strong>、<strong>为什么 TTFT 与 ITL 的修法互相对立</strong>，以及<strong>为 Tier 2 一半内容奠基的「浪费掉的 FLOPs」台账</strong>。</p>
+<div class="admonition info">
+<p class="admonition-title">溯源信息</p>
+<p>硬件数字取自厂商 spec sheet 的<strong>稠密</strong>（非稀疏）算力。模型维度取自 Llama 3 8B / 70B 公开的 <code>config.json</code>。引擎路径指 vLLM V1 引擎在 v0.9–v0.10 时的布局。</p>
+</div>
+<hr />
+<h2 id="_1">第一部分：每个阶段到底发生了什么<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<h3 id="11">1.1 两个阶段的机制<a class="headerlink" href="#11" title="Permanent link">&para;</a></h3>
+<p>Decoder-only Transformer 是自回归生成的。给定一个 <span class="arithmatex">\(S\)</span> 个 token 的 prompt，服务端先做一次大的 forward，然后做很多次极小的 forward。</p>
+<pre class="mermaid"><code>flowchart LR
+    subgraph P ["PREFILL · 一次 forward"]
+        P1["S = 2048 个 token&lt;br&gt;一起进入"] --&gt; P2["每个权重矩阵&lt;br&gt;都乘以一个&lt;br&gt;2048 × d 的激活矩阵"]
+        P2 --&gt; P3["全部 2048 个位置的 KV&lt;br&gt;写入 cache"]
+        P3 --&gt; P4["只取最后一个位置&lt;br&gt;的 logits"]
+    end
+    subgraph D ["DECODE · 每个 token 一次 forward，重复数百次"]
+        D1["每条序列&lt;br&gt;只进入 1 个 token"] --&gt; D2["同样的权重矩阵&lt;br&gt;乘以每条序列&lt;br&gt;1 × d 的激活向量"]
+        D2 --&gt; D3["读取整个 KV cache&lt;br&gt;再追加 1 个位置"]
+        D3 --&gt; D4["logits → 采样 → 重复"]
+    end
+    P4 -.-&gt;|"第一个 token · TTFT"| D1
+    D4 -.-&gt;|"每个 token · ITL"| D1</code></pre>
+<p>结构性的不对称就在每一列中间那个方框里。<strong>Prefill 用一个「高」的激活矩阵去乘每个权重矩阵；Decode 用每条序列一个向量去乘同一个权重矩阵。</strong> 两种情况下从 HBM 读出来的权重是<strong>完全一样的</strong>，但从这次读取中榨出来的工作量不一样。</p>
+<h3 id="12">1.2 每个阶段各自负责的指标<a class="headerlink" href="#12" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">指标</th>
+<th style="text-align: left;">定义</th>
+<th style="text-align: left;">由谁决定</th>
+<th style="text-align: left;">主导项</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>TTFT</strong></td>
+<td style="text-align: left;">请求到达 → 吐出第一个 token</td>
+<td style="text-align: left;">排队 + prefill</td>
+<td style="text-align: left;">有负载时是排队等待；空闲时是 prefill 的 FLOPs</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>ITL / TPOT</strong></td>
+<td style="text-align: left;">相邻两个输出 token 之间的间隔</td>
+<td style="text-align: left;">Decode</td>
+<td style="text-align: left;">每步的 HBM 流量</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>端到端延迟</strong></td>
+<td style="text-align: left;">到达 → 最后一个 token</td>
+<td style="text-align: left;">两者</td>
+<td style="text-align: left;"><span class="arithmatex">\(\text{TTFT} + (N_{\text{out}} - 1) \times \text{ITL}\)</span></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>吞吐</strong></td>
+<td style="text-align: left;">全部请求合计的输出 token/s</td>
+<td style="text-align: left;">主要是 decode</td>
+<td style="text-align: left;">batch size ÷ 单步耗时</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Goodput</strong></td>
+<td style="text-align: left;">只统计满足 SLO 的请求的吞吐</td>
+<td style="text-align: left;">两者</td>
+<td style="text-align: left;">生产环境真正在意的数字</td>
+</tr>
+</tbody>
+</table>
+<p>端到端的这个分解值得刻进脑子，因为它告诉你优化力气该花在哪。对一个 prompt 1000 token、回答 500 token 的聊天请求，TTFT 可能是 60 ms、ITL 是 10 ms，于是 decode 占掉 <span class="arithmatex">\(499 \times 10 = 4990\)</span> ms，而整个请求 5050 ms——<strong>占墙钟时间的 99%</strong>。而对一个 prompt 30000 token、回答 100 token 的 RAG 摘要请求，prefill 大约占一半。<em>该优化哪个阶段，是流量的属性，不是模型的属性</em>——这也是接到一个性能任务时该问的第一个问题。</p>
+<hr />
+<h2 id="_2">第二部分：推导算术强度<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<h3 id="21">2.1 定义<a class="headerlink" href="#21" title="Permanent link">&para;</a></h3>
+<p>算术强度是「执行的算术量」与「在 HBM 和芯片之间搬运的字节数」之比：</p>
+<div class="arithmatex">\[
+I = \frac{\text{FLOPs}}{\text{从 HBM 搬运的字节数}} \quad \left[\frac{\text{FLOP}}{\text{byte}}\right]
+\]</div>
+<p>它是<strong>操作</strong>的属性，不是硬件的属性。硬件只贡献一个用来对比的数字——<strong>ridge point</strong>（脊点）<span class="arithmatex">\(\pi / \beta\)</span>，即峰值 FLOP/s 除以峰值字节/s。低于 ridge point 你是 memory-bound，加算力毫无用处；高于它你是 compute-bound，加带宽毫无用处。</p>
+<h3 id="22-transformer">2.2 对 Transformer 权重矩阵的推导<a class="headerlink" href="#22-transformer" title="Permanent link">&para;</a></h3>
+<p>取一个稠密 Transformer，<span class="arithmatex">\(P\)</span> 个参数，每个占 <span class="arithmatex">\(w\)</span> 字节。先忽略注意力（第五部分单独处理，例外情况都在那里）。</p>
+<p>一次处理 <span class="arithmatex">\(N\)</span> 个 token 的 forward，会让每个参数和每个 token 恰好相乘一次，而一次乘加是 2 FLOP：</p>
+<div class="arithmatex">\[
+\text{FLOPs} = 2PN
+\]</div>
+<p>而权重每次 forward 只需从 HBM 读一遍，与 <span class="arithmatex">\(N\)</span> 无关：</p>
+<div class="arithmatex">\[
+\text{bytes} = P \cdot w
+\]</div>
+<p>于是</p>
+<div class="arithmatex">\[
+\boxed{\;I = \frac{2PN}{P \cdot w} = \frac{2N}{w}\;}
+\]</div>
+<p><strong>参数量被约掉了。</strong> 这是本篇最有用的一个事实。算术强度不取决于模型多大——7B 和 700B 在相同 token 数下强度完全相同。它只取决于<strong>有多少个 token 搭上了同一次权重读取的顺风车</strong>，以及权重的 dtype。</p>
+<p>bf16 下 <span class="arithmatex">\(w = 2\)</span>，所以 <span class="arithmatex">\(I \approx N\)</span>；FP8 下 <span class="arithmatex">\(w = 1\)</span>，所以 <span class="arithmatex">\(I \approx 2N\)</span>。</p>
+<h3 id="23-n">2.3 每个阶段的 <span class="arithmatex">\(N\)</span> 是什么<a class="headerlink" href="#23-n" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">阶段</th>
+<th style="text-align: left;">每次 forward 的 <span class="arithmatex">\(N\)</span></th>
+<th style="text-align: left;">典型值</th>
+<th style="text-align: right;">bf16 下的 <span class="arithmatex">\(I\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Prefill，单请求</td>
+<td style="text-align: left;">prompt 长度 <span class="arithmatex">\(S\)</span></td>
+<td style="text-align: left;">512 – 32,768</td>
+<td style="text-align: right;">512 – 32,768</td>
+</tr>
+<tr>
+<td style="text-align: left;">Prefill，chunked</td>
+<td style="text-align: left;">chunk 大小</td>
+<td style="text-align: left;">512 – 8,192</td>
+<td style="text-align: right;">512 – 8,192</td>
+</tr>
+<tr>
+<td style="text-align: left;">Decode，batch 为 <span class="arithmatex">\(B\)</span></td>
+<td style="text-align: left;"><span class="arithmatex">\(B\)</span>（每条序列 1 个）</td>
+<td style="text-align: left;">1 – 256</td>
+<td style="text-align: right;">1 – 256</td>
+</tr>
+<tr>
+<td style="text-align: left;">Decode + 投机，草稿长度 <span class="arithmatex">\(k\)</span></td>
+<td style="text-align: left;"><span class="arithmatex">\(B \times (k+1)\)</span></td>
+<td style="text-align: left;">4 – 1,280</td>
+<td style="text-align: right;">4 – 1,280</td>
+</tr>
+</tbody>
+</table>
+<p><strong>在 decode 阶段，算术强度<em>就是</em> batch size。</strong> 这一句话把笔记 1 和笔记 2、5、8 连了起来：batching、量化、投机解码在机制上全都是在设法提高「每次权重读取所携带的 <span class="arithmatex">\(N\)</span>」。</p>
+<hr />
+<h2 id="roofline">第三部分：带真实数字的 Roofline<a class="headerlink" href="#roofline" title="Permanent link">&para;</a></h2>
+<h3 id="31-ridge-point">3.1 当前加速卡的 ridge point<a class="headerlink" href="#31-ridge-point" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">加速卡</th>
+<th style="text-align: right;">BF16 稠密 (TFLOP/s)</th>
+<th style="text-align: right;">HBM (GB)</th>
+<th style="text-align: right;">HBM 带宽 (TB/s)</th>
+<th style="text-align: right;"><strong>Ridge (FLOP/byte)</strong></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">A100 80GB SXM</td>
+<td style="text-align: right;">312</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">2.04</td>
+<td style="text-align: right;"><strong>153</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">L40S</td>
+<td style="text-align: right;">362</td>
+<td style="text-align: right;">48</td>
+<td style="text-align: right;">0.864</td>
+<td style="text-align: right;"><strong>419</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">H100 SXM</td>
+<td style="text-align: right;">989</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">3.35</td>
+<td style="text-align: right;"><strong>295</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">H200 SXM</td>
+<td style="text-align: right;">989</td>
+<td style="text-align: right;">141</td>
+<td style="text-align: right;">4.8</td>
+<td style="text-align: right;"><strong>206</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">B200（厂商口径）</td>
+<td style="text-align: right;">~2,250</td>
+<td style="text-align: right;">192</td>
+<td style="text-align: right;">8.0</td>
+<td style="text-align: right;"><strong>~281</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">TPU v5e</td>
+<td style="text-align: right;">197</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">0.819</td>
+<td style="text-align: right;"><strong>241</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">TPU v5p</td>
+<td style="text-align: right;">459</td>
+<td style="text-align: right;">95</td>
+<td style="text-align: right;">2.765</td>
+<td style="text-align: right;"><strong>166</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">TPU v6e (Trillium)</td>
+<td style="text-align: right;">918</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">1.64</td>
+<td style="text-align: right;"><strong>560</strong></td>
+</tr>
+</tbody>
+</table>
+<div class="admonition warning">
+<p class="admonition-title">这张表该信到什么程度</p>
+<p>这些是稠密数学的 spec-sheet 峰值。真实 kernel 只能跑到峰值带宽的 <strong>60–80%</strong>、峰值算力的 <strong>40–70%</strong>，而且两个比例都会随 kernel、dtype 和库版本变动。Blackwell 的数字在不同来源里口径尤其不一致（稠密 vs 稀疏、含不含 FP4），所以 B200 那一行请当作数量级而不是规格。真正稳健的是结论的<strong>形状</strong>：ridge point 都聚在几百这个量级，而 decode 的 batch size 都聚在几十这个量级。</p>
+</div>
+<p>有两个读法值得随时能说出来：</p>
+<ul>
+<li><strong>所有 ridge point 都落在 150–560 这个带里。</strong> 不管手上是哪张卡，「几百 FLOP/byte」就是那道门槛。batch 32 的 decode 在任何一张上都离得很远。</li>
+<li><strong>L40S 和 TPU v6e 的 ridge point 异常地高</strong>，因为它们把较强的算力配了较弱的带宽。它们在 decode 上的表现比其 FLOP 数字暗示的更差——这正是「对以 decode 为主的机队来说，$/FLOP 是错误的选型指标」的一个具体例子（<a href="../11_cost_modeling/">笔记 11</a>）。</li>
+</ul>
+<h3 id="32-roofline">3.2 把两个阶段放到 roofline 上<a class="headerlink" href="#32-roofline" title="Permanent link">&para;</a></h3>
+<pre class="mermaid"><code>flowchart LR
+    subgraph RL ["Roofline · H100 · ridge = 295 FLOP/byte"]
+        MB["&lt;b&gt;MEMORY-BOUND&lt;/b&gt;&lt;br&gt;I &amp;lt; 295&lt;br&gt;性能 = I × 3.35 TB/s"]
+        CB["&lt;b&gt;COMPUTE-BOUND&lt;/b&gt;&lt;br&gt;I &amp;gt; 295&lt;br&gt;性能 = 989 TFLOP/s"]
+    end
+    D1["Decode B=1&lt;br&gt;I ≈ 1&lt;br&gt;&lt;b&gt;峰值算力的 0.3%&lt;/b&gt;"] --&gt; MB
+    D32["Decode B=32&lt;br&gt;I ≈ 32&lt;br&gt;&lt;b&gt;峰值算力的 11%&lt;/b&gt;"] --&gt; MB
+    D256["Decode B=256&lt;br&gt;I ≈ 256&lt;br&gt;&lt;b&gt;峰值算力的 87%&lt;/b&gt;"] --&gt; MB
+    PF["Prefill S=2048&lt;br&gt;I ≈ 2048&lt;br&gt;&lt;b&gt;吃满&lt;/b&gt;"] --&gt; CB</code></pre>
+<p>一个 decode step 在理论上最多能达到峰值算力的 <span class="arithmatex">\(\min(1,\, I/295)\)</span>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Decode batch</th>
+<th style="text-align: right;"><span class="arithmatex">\(I\)</span>（bf16）</th>
+<th style="text-align: right;">占 H100 峰值算力的比例</th>
+<th style="text-align: right;">被浪费掉的算力</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0.3%</td>
+<td style="text-align: right;">99.7%</td>
+</tr>
+<tr>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">2.7%</td>
+<td style="text-align: right;">97.3%</td>
+</tr>
+<tr>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">10.8%</td>
+<td style="text-align: right;">89.2%</td>
+</tr>
+<tr>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;">21.7%</td>
+<td style="text-align: right;">78.3%</td>
+</tr>
+<tr>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">43.4%</td>
+<td style="text-align: right;">56.6%</td>
+</tr>
+<tr>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">86.8%</td>
+<td style="text-align: right;">13.2%</td>
+</tr>
+</tbody>
+</table>
+<p>这张表就是 <strong>batching</strong>（<a href="../02_batching/">笔记 2</a>）和<strong>投机解码</strong>（<a href="../08_speculative_decoding/">笔记 8</a>）的全部经济学论证。右边那一列不是需要道歉的低效，而是<strong>可供花掉的库存</strong>。</p>
+<h3 id="33">3.3 每个阶段该用哪个利用率指标<a class="headerlink" href="#33" title="Permanent link">&para;</a></h3>
+<p>一个值得当面说清楚的坑：<strong>MFU 是 decode 的错误指标。</strong></p>
+<ul>
+<li><strong>MFU</strong>（Model FLOPs Utilization）= 实际 FLOP/s ÷ 峰值 FLOP/s。对 prefill 和训练有意义。而 batch 32 的 decode step，其 MFU 的<em>理论上限</em>就是 11%，所以「我们的 decode MFU 是 9%」描述的是一台调好了的服务器，不是一台坏掉的。</li>
+<li><strong>MBU</strong>（Model Bandwidth Utilization）=（每步模型必须读的字节数 ÷ 单步耗时）÷ 峰值带宽。这才是 decode 的指标。调好的 decode 循环能到 <strong>60–80% MBU</strong>。低于约 50%，说明时间花在了读权重以外的地方——kernel launch 开销、集合通信、采样、调度间隙——而那是一个<strong>可修复</strong>的诊断（<a href="../04_diagnostic_playbook/">笔记 4</a>）。</li>
+</ul>
+<p>能说出「这里该看 MBU 而不是 MFU，以及这两者为什么会不一样」，是一种很紧凑的方式，用来证明你有的是因果模型而不是名词表。</p>
+<hr />
+<h2 id="_3">第四部分：真实模型上的预算算例<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<p>本套笔记全程使用的模型维度：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: right;">Llama 3 8B</th>
+<th style="text-align: right;">Llama 3 70B</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">参数量</td>
+<td style="text-align: right;">8.03 B</td>
+<td style="text-align: right;">70.6 B</td>
+</tr>
+<tr>
+<td style="text-align: left;">层数</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">80</td>
+</tr>
+<tr>
+<td style="text-align: left;">隐藏维度 <span class="arithmatex">\(d\)</span></td>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;">8,192</td>
+</tr>
+<tr>
+<td style="text-align: left;">Query heads</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">64</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>KV heads (GQA)</strong></td>
+<td style="text-align: right;"><strong>8</strong></td>
+<td style="text-align: right;"><strong>8</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">Head dim</td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">128</td>
+</tr>
+<tr>
+<td style="text-align: left;">bf16 权重</td>
+<td style="text-align: right;"><strong>16.1 GB</strong></td>
+<td style="text-align: right;"><strong>141.2 GB</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>每 token 的 KV 字节（bf16）</strong></td>
+<td style="text-align: right;"><strong>128 KiB</strong></td>
+<td style="text-align: right;"><strong>320 KiB</strong></td>
+</tr>
+</tbody>
+</table>
+<p>每 token 的 KV 是 <span class="arithmatex">\(2 \times n_{\text{layers}} \times n_{\text{kv heads}} \times d_{\text{head}} \times \text{bytes}\)</span>；推导见<a href="../03_kv_cache/">笔记 3</a>。</p>
+<h3 id="41-h100-llama-3-8bdecode-step">4.1 单卡 H100 上的 Llama 3 8B：decode step 预算<a class="headerlink" href="#41-h100-llama-3-8bdecode-step" title="Permanent link">&para;</a></h3>
+<p>单步耗时的下界是「总读取字节数 ÷ 带宽」：</p>
+<div class="arithmatex">\[
+T_{\text{step}} \geq \frac{P w + B \cdot S \cdot \text{KV}_{\text{tok}}}{\beta}
+\]</div>
+<p>取 <span class="arithmatex">\(B = 32\)</span>、<span class="arithmatex">\(S = 2{,}048\)</span>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">项</th>
+<th style="text-align: right;">字节数</th>
+<th style="text-align: right;">3.35 TB/s 下耗时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">权重</td>
+<td style="text-align: right;">16.1 GB</td>
+<td style="text-align: right;">4.79 ms</td>
+</tr>
+<tr>
+<td style="text-align: left;">KV cache（<span class="arithmatex">\(32 \times 2048 \times 128\)</span> KiB）</td>
+<td style="text-align: right;">8.59 GB</td>
+<td style="text-align: right;">2.56 ms</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>合计</strong></td>
+<td style="text-align: right;"><strong>24.7 GB</strong></td>
+<td style="text-align: right;"><strong>7.36 ms</strong></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>ITL 下界：7.4 ms。</strong> 按现实的 70% MBU 算是 <strong>约 10.5 ms</strong>——这也正是你实际会测到的数。</li>
+<li><strong>吞吐：<span class="arithmatex">\(32 / 7.36\,\text{ms} = 4{,}350\)</span> tok/s</strong> 理论值，现实约 3,000。</li>
+<li><strong>实际执行的 FLOPs：<span class="arithmatex">\(2 \times 8.03\text{e}9 \times 32 = 5.1 \times 10^{11}\)</span></strong>，在 7.36 ms 内完成，即 70 TFLOP/s，<strong>只有峰值的 7%</strong>。这张芯片在满负荷运转的同时，算术上有 93% 在闲着。</li>
+</ul>
+<p>对比一下同样 2,048 个 token 的 prefill：<span class="arithmatex">\(2 \times 8.03\text{e}9 \times 2048 = 3.3 \times 10^{13}\)</span> FLOPs，峰值下 33 ms，现实约 50–70 ms。<strong>Prefill 用大约 7 倍的时间，做了一个 decode step 的 2,048 倍的算术量。</strong></p>
+<h3 id="42-kv">4.2 交叉点：KV 流量什么时候超过权重流量<a class="headerlink" href="#42-kv" title="Permanent link">&para;</a></h3>
+<p>令两项相等：</p>
+<div class="arithmatex">\[
+B \cdot S \cdot \text{KV}_{\text{tok}} = P \cdot w \quad\Longrightarrow\quad B \cdot S = \frac{P w}{\text{KV}_{\text{tok}}}
+\]</div>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">模型</th>
+<th style="text-align: right;"><span class="arithmatex">\(Pw / \text{KV}_{\text{tok}}\)</span></th>
+<th style="text-align: right;">2K 上下文的交叉 <span class="arithmatex">\(B\)</span></th>
+<th style="text-align: right;">8K</th>
+<th style="text-align: right;">32K</th>
+<th style="text-align: right;">128K</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Llama 3 8B</td>
+<td style="text-align: right;">122,500 token·序列</td>
+<td style="text-align: right;">60</td>
+<td style="text-align: right;">15</td>
+<td style="text-align: right;">3.7</td>
+<td style="text-align: right;">0.9</td>
+</tr>
+<tr>
+<td style="text-align: left;">Llama 3 70B</td>
+<td style="text-align: right;">430,000 token·序列</td>
+<td style="text-align: right;">210</td>
+<td style="text-align: right;">52</td>
+<td style="text-align: right;">13</td>
+<td style="text-align: right;">3.3</td>
+</tr>
+</tbody>
+</table>
+<p>最后一列要仔细读：<strong>对 8B 模型、128K 上下文来说，单单一条序列的 KV cache 每步消耗的带宽就已经超过全部权重之和。</strong> 对这种负载做 batching，吞吐的增长会远低于 §3.2 那张表的暗示，因为你在线性地增加 KV 流量，而权重项固定不动。这就是长上下文服务为什么表现得像一种完全不同的负载的定量原因，也是 <a href="../03_kv_cache/">GQA 与 MLA</a> 是<strong>带宽收益</strong>而不仅是容量收益的原因。</p>
+<h3 id="43-8h100tp8-llama-3-70b">4.3 8×H100（TP=8）上的 Llama 3 70B<a class="headerlink" href="#43-8h100tp8-llama-3-70b" title="Permanent link">&para;</a></h3>
+<p>张量并行把每卡的权重字节和 KV 字节都除以 8，所以比值不变、绝对耗时下降：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"><span class="arithmatex">\(B=32\)</span>、<span class="arithmatex">\(S=8192\)</span> 时的项</th>
+<th style="text-align: right;">每卡字节数</th>
+<th style="text-align: right;">3.35 TB/s 下耗时</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">权重（141.2 GB / 8）</td>
+<td style="text-align: right;">17.65 GB</td>
+<td style="text-align: right;">5.27 ms</td>
+</tr>
+<tr>
+<td style="text-align: left;">KV（<span class="arithmatex">\(32 \times 8192 \times 320\)</span> KiB / 8）</td>
+<td style="text-align: right;">10.74 GB</td>
+<td style="text-align: right;">3.21 ms</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>合计</strong></td>
+<td style="text-align: right;"><strong>28.4 GB</strong></td>
+<td style="text-align: right;"><strong>8.48 ms</strong></td>
+</tr>
+</tbody>
+</table>
+<p>再加上每层的 all-reduce 延迟——<a href="../07_parallelism/">笔记 7</a> 对这个形状算出约 0.8–1.6 ms。现实 ITL 落在 <strong>14–18 ms</strong>，即每条序列 55–70 tok/s——这和公开测得的 8×H100 上 70B 的数据吻合得足以让人相信这个模型。</p>
+<p><strong>张量并行的论证一句话就够：decode 受带宽约束，而 TP=8 给你买到了 8 倍的聚合带宽。</strong> 它的首要目的不是「装下模型」，更绝对不是为了 FLOPs。</p>
+<hr />
+<h2 id="roofline_1">第五部分：注意力有自己独立的 Roofline<a class="headerlink" href="#roofline_1" title="Permanent link">&para;</a></h2>
+<p>上面全部讨论的是权重矩阵。注意力的行为不同，而这个不同之处正是好几项重要优化所在的位置。</p>
+<h3 id="51-decode-batch-memory-bound">5.1 Decode 阶段的注意力在任何 batch 下都是 memory-bound<a class="headerlink" href="#51-decode-batch-memory-bound" title="Permanent link">&para;</a></h3>
+<p>在一个 decode step 里，对每条序列，注意力要读完该序列的整个 KV cache，并对每个历史 token 做一次点积。bf16 下，每个历史 token、每个 KV head：</p>
+<ul>
+<li>读取字节：<span class="arithmatex">\(2 \times d_{\text{head}} \times 2 = 4 d_{\text{head}}\)</span>（K 和 V）</li>
+<li>FLOPs：<span class="arithmatex">\(2 d_{\text{head}}\)</span>（<span class="arithmatex">\(QK^\top\)</span>）<span class="arithmatex">\(+\; 2 d_{\text{head}}\)</span>（<span class="arithmatex">\(PV\)</span>）<span class="arithmatex">\(= 4 d_{\text{head}}\)</span></li>
+</ul>
+<div class="arithmatex">\[
+I_{\text{attn}} = \frac{4 d_{\text{head}}}{4 d_{\text{head}}} = 1 \;\text{FLOP/byte（MHA）}
+\]</div>
+<p><strong>强度为 1，而 ridge point 是 295。</strong> 而且关键在于：<strong>batching 完全帮不上忙。</strong> 每条序列有私有的 KV cache，所以 batch 翻倍会让 FLOPs 和字节数同时翻倍。注意力就是 decode 里 batching 救不了的那一部分。</p>
+<h3 id="52-gqa-mla">5.2 GQA 与 MLA 直接改变这个数字<a class="headerlink" href="#52-gqa-mla" title="Permanent link">&para;</a></h3>
+<p>分组查询注意力让 <span class="arithmatex">\(G = n_{\text{q heads}} / n_{\text{kv heads}}\)</span> 个 query head 共享一个 KV head。同样的 KV 字节现在喂给了 <span class="arithmatex">\(G\)</span> 次点积：</p>
+<div class="arithmatex">\[
+I_{\text{attn}} = G \;\text{FLOP/byte}
+\]</div>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">方案</th>
+<th style="text-align: left;">例子</th>
+<th style="text-align: right;"><span class="arithmatex">\(G\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(I_{\text{attn}}\)</span></th>
+<th style="text-align: right;">70B 形状下每 token KV</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">MHA</td>
+<td style="text-align: left;">Llama 2 13B</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">2,560 KiB（按 80 层 64 头计）</td>
+</tr>
+<tr>
+<td style="text-align: left;">GQA</td>
+<td style="text-align: left;">Llama 3 70B</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">320 KiB</td>
+</tr>
+<tr>
+<td style="text-align: left;">MQA</td>
+<td style="text-align: left;">Falcon、PaLM</td>
+<td style="text-align: right;"><span class="arithmatex">\(n_q\)</span>（64）</td>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;">40 KiB</td>
+</tr>
+<tr>
+<td style="text-align: left;">MLA</td>
+<td style="text-align: left;">DeepSeek-V3</td>
+<td style="text-align: right;">有效约 128</td>
+<td style="text-align: right;">~100+</td>
+<td style="text-align: right;">~69 KiB（61 层，576 维 latent）</td>
+</tr>
+</tbody>
+</table>
+<p>这是解释 MLA 最锋利的角度：<strong>它不只是一个容量技巧。</strong> 通过把 K 和 V 压成一个所有 head 都从中展开的低秩 latent，<strong>它把 decode 注意力的算术强度提高了两个数量级，把注意力从「绝望地 memory-bound」推到了接近 ridge point 的位置。</strong> 这个论断比「它省显存」强得多，而且它才是能证明你理解这个设计为何存在的那一个。</p>
+<h3 id="53-prefill-os2">5.3 Prefill 的注意力是 <span class="arithmatex">\(O(S^2)\)</span>，最终会占主导<a class="headerlink" href="#53-prefill-os2" title="Permanent link">&para;</a></h3>
+<p>带因果掩码的 prefill 注意力 FLOPs 约为 <span class="arithmatex">\(2 n_{\text{layers}} S^2 d\)</span>。令它等于权重项 <span class="arithmatex">\(2PS\)</span>：</p>
+<div class="arithmatex">\[
+S_{\text{crossover}} \approx \frac{P}{n_{\text{layers}} \cdot d}
+\]</div>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">模型</th>
+<th style="text-align: right;"><span class="arithmatex">\(P / (n_L \cdot d)\)</span></th>
+<th style="text-align: right;">8K 时注意力占 prefill FLOPs 比例</th>
+<th style="text-align: right;">32K</th>
+<th style="text-align: right;">128K</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Llama 3 8B</td>
+<td style="text-align: right;">~61,000 token</td>
+<td style="text-align: right;">13%</td>
+<td style="text-align: right;">54%</td>
+<td style="text-align: right;">210%</td>
+</tr>
+<tr>
+<td style="text-align: left;">Llama 3 70B</td>
+<td style="text-align: right;">~107,000 token</td>
+<td style="text-align: right;">8%</td>
+<td style="text-align: right;">31%</td>
+<td style="text-align: right;">120%</td>
+</tr>
+</tbody>
+</table>
+<p>在约 8K 上下文以下，注意力在 prefill 里是舍入误差，TTFT 基本随 prompt 长度线性增长；超过约 32K 它就成了主导项，TTFT 转为超线性。<strong>「TTFT 随 prompt 长度是线性还是二次？」这个问题，答案就是把 <span class="arithmatex">\(S\)</span> 和 <span class="arithmatex">\(P/(n_L d)\)</span> 作比较</strong>——对一个通常只能得到含糊回答的问题，这是一个干净的、可现推的答案。</p>
+<hr />
+<h2 id="ttft-itl">第六部分：为什么 TTFT 和 ITL 的修法互相对立<a class="headerlink" href="#ttft-itl" title="Permanent link">&para;</a></h2>
+<p>两个阶段争夺同一张芯片，因此每一个偏袒其中之一的调度决策，都会惩罚另一个。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">干预</th>
+<th style="text-align: left;">对 TTFT 的影响</th>
+<th style="text-align: left;">对 ITL 的影响</th>
+<th style="text-align: left;">原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">立刻放行新的 prefill</td>
+<td style="text-align: left;">↓ 变好</td>
+<td style="text-align: left;">↑ <strong>变差</strong></td>
+<td style="text-align: left;">该 prefill 占住了这一步，所有正在解码的序列都堵在它后面</td>
+</tr>
+<tr>
+<td style="text-align: left;">等 decode 排空再做 prefill</td>
+<td style="text-align: left;">↑ <strong>变差</strong></td>
+<td style="text-align: left;">↓ 变好</td>
+<td style="text-align: left;">decode step 不被打断</td>
+</tr>
+<tr>
+<td style="text-align: left;">更大的 decode batch</td>
+<td style="text-align: left;">↑ 变差（等 KV 的队更长）</td>
+<td style="text-align: left;">↑ 变差</td>
+<td style="text-align: left;">每步 KV 流量更多；更多序列争抢 block</td>
+</tr>
+<tr>
+<td style="text-align: left;">更大的 prefill chunk</td>
+<td style="text-align: left;">↓ 变好</td>
+<td style="text-align: left;">↑ 变差</td>
+<td style="text-align: left;">单步里塞进了更大一坨计算</td>
+</tr>
+<tr>
+<td style="text-align: left;">更高的张量并行度</td>
+<td style="text-align: left;">↓ 变好</td>
+<td style="text-align: left;">↓ 变好</td>
+<td style="text-align: left;">两个阶段各自的瓶颈资源都变多了——代价是钱</td>
+</tr>
+<tr>
+<td style="text-align: left;">KV 量化</td>
+<td style="text-align: left;">≈ 持平</td>
+<td style="text-align: left;">↓ 变好</td>
+<td style="text-align: left;">削掉了 decode step 的 KV 项</td>
+</tr>
+</tbody>
+</table>
+<p>中间那几行正是 <strong>chunked prefill</strong> 存在的理由。它不在「prefill 优先」和「decode 优先」之间二选一，而是把一个长 prefill 切成能与 decode 并肩塞进同一步的小片，把一次 200 ms 的 ITL 尖刺换成二十次 10 ms 的。它是<strong>两台机器之间谈判出来的和解方案</strong>，不是白赚的：因为 prefill 被摊到了更多步上，总 TTFT 会略微上升。<a href="../02_batching/">笔记 2</a> 会走一遍实现它的调度器代码。</p>
+<div class="admonition quote">
+<p class="admonition-title">把这段说出来</p>
+<p>Prefill 和 decode 的算术强度差约两个数量级，因为强度不过就是「每次权重读取携带多少 token」：prefill 让几千个 token 搭同一次权重读取的顺风车，decode 每条序列只带一个 token。H100 的 ridge point 约 295 FLOP/byte，所以 prefill 远在其上、吃满张量核心，而 batch 32 的 decode 强度约 32，只用掉芯片约 11% 的算术能力。这就是为什么 TTFT 是一个计算与排队问题、ITL 是一个带宽问题，为什么它们对相反的调度决策做出反应，以及为什么 decode 闲置掉的那约 89% 算力，恰好就是投机解码要花的预算。</p>
+</div>
+<hr />
+<h2 id="flops">第七部分：「浪费掉的 FLOPs」台账<a class="headerlink" href="#flops" title="Permanent link">&para;</a></h2>
+<p>把闲置算力显式记账，就把 Tier 2 从一份技术清单变成了一组针对已知预算的交易。在 H100 上 batch 32 时，一个 decode step 会闲置掉约 880 TFLOP/s。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">技术</th>
+<th style="text-align: left;">买到了什么</th>
+<th style="text-align: left;">花掉了什么</th>
+<th style="text-align: left;">在哪一篇</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">更大的 batch</td>
+<td style="text-align: left;">吞吐，在 KV 流量占主导之前线性增长</td>
+<td style="text-align: left;">ITL、TTFT、KV 容量</td>
+<td style="text-align: left;"><a href="../02_batching/">笔记 2</a></td>
+</tr>
+<tr>
+<td style="text-align: left;">投机解码</td>
+<td style="text-align: left;">小 batch 下的单序列延迟</td>
+<td style="text-align: left;">闲置算力；在 batch 大到算力不再闲置之前，别的什么都不花</td>
+<td style="text-align: left;"><a href="../08_speculative_decoding/">笔记 8</a></td>
+</tr>
+<tr>
+<td style="text-align: left;">仅权重 INT4</td>
+<td style="text-align: left;">每步的权重字节（4×）</td>
+<td style="text-align: left;">反量化的额外算力；大 batch 下会反转</td>
+<td style="text-align: left;"><a href="../05_quantization/">笔记 5</a></td>
+</tr>
+<tr>
+<td style="text-align: left;">FP8 W8A8</td>
+<td style="text-align: left;">权重字节（2×）<strong>和</strong> 算力（2×）</td>
+<td style="text-align: left;">精度余量；需要 Hopper 及以上</td>
+<td style="text-align: left;"><a href="../05_quantization/">笔记 5</a></td>
+</tr>
+<tr>
+<td style="text-align: left;">KV 量化</td>
+<td style="text-align: left;">KV 字节（2–4×），也就是 batching 摊不薄的那一项</td>
+<td style="text-align: left;">长上下文精度</td>
+<td style="text-align: left;"><a href="../05_quantization/">笔记 5</a></td>
+</tr>
+<tr>
+<td style="text-align: left;">GQA / MLA</td>
+<td style="text-align: left;">KV 字节<strong>和</strong>注意力强度</td>
+<td style="text-align: left;">模型架构——不是服务期可调的旋钮</td>
+<td style="text-align: left;"><a href="../03_kv_cache/">笔记 3</a></td>
+</tr>
+<tr>
+<td style="text-align: left;">Chunked prefill</td>
+<td style="text-align: left;">ITL 的稳定性</td>
+<td style="text-align: left;">一点点 TTFT</td>
+<td style="text-align: left;"><a href="../02_batching/">笔记 2</a></td>
+</tr>
+<tr>
+<td style="text-align: left;">分离式部署</td>
+<td style="text-align: left;">两者，且可独立调优</td>
+<td style="text-align: left;">KV 传输代价、机队复杂度</td>
+<td style="text-align: left;"><a href="../10_disaggregated_serving/">笔记 10</a></td>
+</tr>
+</tbody>
+</table>
+<p>注意其中的模式：<strong>每一项 decode 优化要么是「少搬字节」，要么是「每搬一个字节多干点活」。</strong> decode 那一列里没有任何一项是关于「把算术做得更快」的——因为算术从来就不是约束。能把这个分类说出来，并且能当场把一项没见过的新技术归到其中，才是能推广到你没见过的系统上的那种能力。</p>
+<hr />
+<h2 id="_4">第八部分：这些东西在代码的哪里<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<p>路径指 vLLM 的 V1 引擎。发布版本会挪动文件，符号名才是稳定的那部分，所以路径漂移时请 <code>grep -r "&lt;符号名&gt;"</code>。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">关注点</th>
+<th style="text-align: left;">文件</th>
+<th style="text-align: left;">要找的符号</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">混合 prefill 与 decode 的统一步</td>
+<td style="text-align: left;"><code>vllm/v1/core/sched/scheduler.py</code></td>
+<td style="text-align: left;"><code>Scheduler.schedule</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">每步 token 预算（chunked prefill 的旋钮）</td>
+<td style="text-align: left;"><code>vllm/config.py</code></td>
+<td style="text-align: left;"><code>SchedulerConfig.max_num_batched_tokens</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">batch 构造与 forward</td>
+<td style="text-align: left;"><code>vllm/v1/worker/gpu_model_runner.py</code></td>
+<td style="text-align: left;"><code>GPUModelRunner.execute_model</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">注意力分派，prefill 与 decode 两条路径</td>
+<td style="text-align: left;"><code>vllm/v1/attention/backends/flash_attn.py</code></td>
+<td style="text-align: left;"><code>FlashAttentionImpl.forward</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">阶段区分变成元数据的地方</td>
+<td style="text-align: left;"><code>vllm/v1/attention/backends/utils.py</code></td>
+<td style="text-align: left;"><code>CommonAttentionMetadata</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">TTFT / ITL 测量工具</td>
+<td style="text-align: left;"><code>benchmarks/benchmark_serving.py</code></td>
+<td style="text-align: left;"><code>--metric-percentiles</code>，或 <code>vllm bench serve</code></td>
+</tr>
+</tbody>
+</table>
+<p>这份清单里最值得花二十分钟的，是开着本篇去读 <code>Scheduler.schedule</code>，看着同一个 token 预算怎样在等待中的 prefill 和运行中的 decode 之间被切分。第六部分里每一个 trade-off，都是那个函数里的一个分支。</p>
+<hr />
+<h2 id="_5">常见追问<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h2>
+<p><strong>1. 为什么算术强度公式里没有参数量？更大的模型不是对显存压力更大吗？</strong>
+更大的模型搬更多字节，但也<strong>按比例</strong>做更多 FLOPs，所以比值不变——不管 <span class="arithmatex">\(P\)</span> 多大，<span class="arithmatex">\(I = 2N/w\)</span>。7B 和 700B 在 batch 32 下强度都约为 32，都只用掉 H100 约 11% 的算术能力。<span class="arithmatex">\(P\)</span> 改变的是<strong>绝对</strong>单步耗时（70B 的 decode step 比 8B 多读约 9 倍字节），因而改变 ITL 和吞吐。强度告诉你<strong>哪种资源在约束你</strong>，<span class="arithmatex">\(P\)</span> 告诉你<strong>你消耗了多少</strong>。</p>
+<p><strong>2. 既然 decode 是显存带宽受限的，为什么张量并行能加速它？你并没有给单张 GPU 增加带宽。</strong>
+你增加的是 GPU 的数量，因而增加的是<strong>聚合</strong>带宽。TP=8 时，每张卡只读 1/8 的权重和 1/8 的 KV head，所以每张卡关键路径上的字节数降到 1/8。代价是每层两次 all-reduce；在 NVLink 上，对 70B 这个形状每步约增加 0.8–1.6 ms，因此扩展是次线性的、最终会停止收益。如果换成以太网而不是 NVLink，集合通信开销会完全占主导——这正是 TP 被限制在单个 NVLink 域内的原因（<a href="../07_parallelism/">笔记 7</a>）。</p>
+<p><strong>3. FP8 会改变 decode 变成 compute-bound 的那个 batch size 吗？</strong>
+对真正的 W8A8（权重<strong>和</strong>激活都是 FP8）来说，<strong>不会</strong>——这一点常常让人意外。FP8 把字节数减半，强度翻倍成 <span class="arithmatex">\(2N\)</span>；但 H100 的 FP8 张量核心峰值算力也翻倍，把 ridge point 从 295 提到约 591。两边同时翻倍，所以交叉点仍然停在每次 forward 约 295 个 token。FP8 买到的是<strong>快 2 倍的 memory-bound 区间</strong>，而不是这个区间终点的位移。仅权重 INT4 则相反：强度变成 <span class="arithmatex">\(4N\)</span>，但 GEMM 在反量化之后仍以 bf16 速率执行，ridge point 不变，于是交叉点降到 <span class="arithmatex">\(N \approx 74\)</span>——这正是 W4A16 在大 batch 下反转、变得比 bf16 <strong>更慢</strong>的原因。</p>
+<p><strong>4. 有人在一个纯 decode 基准上报出 9% 的 MFU，说这是 bug。他说得对吗？</strong>
+不对。batch 32 时 decode MFU 的理论上限是 <span class="arithmatex">\(32/295 = 11\%\)</span>，所以 9% 大约是可达上限的 80%——一台健康的服务器。正确的指标是 MBU：每步模型必须读的字节数除以单步耗时，再除以峰值带宽，期望值 60–80%。如果 MBU <strong>也</strong>低，<em>那时</em>才有真问题，而原因会是 kernel launch 开销、集合通信、采样或调度间隙，跟模型本身无关。</p>
+<p><strong>5. TTFT 随 prompt 长度是线性还是二次？</strong>
+在不同区间里两者都是。Prefill FLOPs 等于 <span class="arithmatex">\(2PS\)</span>（线性，权重）加上约 <span class="arithmatex">\(2 n_L S^2 d\)</span>（二次，注意力）。两项在 <span class="arithmatex">\(S \approx P/(n_L d)\)</span> 处相等：Llama 3 8B 约 61K token，70B 约 107K。约 8K 以下二次项不到 15%，TTFT 实际上是线性的；约 32K 以上它占主导，TTFT 开始上翘。不过在生产负载下，这两项常常都小于排队等待——所以诊断顺序是「队列 → prefill kernel」，而不是反过来。</p>
+<p><strong>6. 某厂商推出一款算力翻倍、HBM 带宽不变的芯片。你的服务会怎样？</strong>
+Prefill 耗时大致减半，TTFT 改善。Decode 在任何现实 batch 下<strong>毫无变化</strong>，因为你本来就没在用手上的算力——ITL 和单序列吞吐的变化约等于零。Ridge point 翻倍，因此变成 compute-bound 所需的 batch size 也翻倍，这反而<strong>拓宽了</strong>投机解码的甜区。这张卡值不值得买，完全取决于你的 prompt/生成长度比；而对聊天形态的流量（99% 墙钟时间在 decode），答案通常是不值得。</p>
+<p><strong>7. 为什么 batch 里一条长上下文请求会拖慢其中所有其他请求？</strong>
+Decode step 在整个 batch 上是同步的：每条序列的 token 都在同一次 forward 里产生，而这一步必须等最慢的分量完成才能结束。一条 128K 上下文的序列，会给 8B 模型的一步贡献约 16 GB 的 KV 读取，比 16.1 GB 的权重还多，于是单步耗时大约翻倍——对 batch 里<strong>所有人</strong>都翻倍。这就是为什么 LLM 服务里的延迟隔离本质上是一个显存带宽问题，也是为什么生产调度器要限制单请求上下文长度、或把长请求路由到独立的池子里。</p>
+<p><strong>8. 如果 prefill 是 compute-bound 的，为什么 prefill 期间我的 GPU 利用率只有 45%？</strong>
+第一，<code>nvidia-smi</code> 的 "GPU utilization" 意思是「有 kernel 驻留」，不是「张量核心在忙」——它在这里几乎没用；请改用 DCGM 的 <code>SM_ACTIVE</code>、<code>TENSOR_ACTIVE</code> 或 Nsight。第二，prefill 只是<strong>总体上</strong>compute-bound：其中的注意力 kernel 在短上下文下仍可能是 memory-bound 的，而 kernel 之间的空隙（采样、Python 开销、小的 elementwise 算子）是纯延迟。现实的 prefill MFU 是 40–70%；如果低于 30%，去找<strong>过小的 chunk</strong>——<code>max_num_batched_tokens</code> 设成 512 时强度是 512，虽然在 ridge point 之上，但 GEMM 形状很差且每步开销占比很高。</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

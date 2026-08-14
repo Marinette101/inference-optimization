@@ -1,0 +1,2045 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU">
+      
+      
+        <meta name="author" content="linghuanym">
+      
+      
+        <link rel="canonical" href="https://marinette101.github.io/inference-optimization/02_batching/">
+      
+      
+        <link rel="prev" href="../01_prefill_vs_decode/">
+      
+      
+        <link rel="next" href="../03_kv_cache/">
+      
+      
+        
+          <link rel="alternate" href="./" hreflang="en">
+        
+          <link rel="alternate" href="../zh/02_batching/" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Note 2 - Batching - The Throughput/Latency Surface - LLM Inference Performance & Cost Optimization</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/custom.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#note-2-batching-the-throughputlatency-surface" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="LLM Inference Performance &amp; Cost Optimization" class="md-header__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            LLM Inference Performance & Cost Optimization
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Note 2 - Batching - The Throughput/Latency Surface
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh/02_batching/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="LLM Inference Performance &amp; Cost Optimization" class="md-nav__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    LLM Inference Performance & Cost Optimization
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Problem Statement & Curriculum
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_prefill_vs_decode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 1 - Prefill vs Decode - Two Different Machines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 2 - Batching - The Throughput/Latency Surface
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 2 - Batching - The Throughput/Latency Surface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#part-1-three-generations-of-batching" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 1: Three Generations of Batching
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 1: Three Generations of Batching">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11-static-batching-and-the-ragged-completion-problem" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 Static Batching and the Ragged-Completion Problem
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12-continuous-in-flight-batching" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 Continuous (In-Flight) Batching
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#13-what-continuous-batching-still-does-not-solve" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.3 What Continuous Batching Still Does Not Solve
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-2-the-throughputlatency-surface-computed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 2: The Throughput/Latency Surface, Computed
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 2: The Throughput/Latency Surface, Computed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-the-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 The Model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-the-same-surface-sliced-by-context-length" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 The Same Surface, Sliced by Context Length
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-what-this-looks-like-as-a-load-curve" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 What This Looks Like as a Load Curve
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-3-head-of-line-blocking-quantified" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 3: Head-of-Line Blocking, Quantified
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 3: Head-of-Line Blocking, Quantified">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-the-cost-of-one-unchunked-prefill" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 The Cost of One Unchunked Prefill
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-why-it-is-nearly-free-in-compute-terms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 Why It Is Nearly Free in Compute Terms
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-4-the-scheduler-in-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 4: The Scheduler, in Code
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 4: The Scheduler, in Code">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41-the-central-design-decision-of-vllm-v1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 The Central Design Decision of vLLM V1
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42-the-loop" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 The Loop
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43-the-knobs-and-what-they-actually-do" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 The Knobs and What They Actually Do
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-5-reading-my-own-benchmark-grid-against-this-surface" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 5: Reading My Own Benchmark Grid Against This Surface
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 5: Reading My Own Benchmark Grid Against This Surface">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-what-curve-was-i-sampling" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 What Curve Was I Sampling?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-what-i-should-have-expected-to-see" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 What I Should Have Expected to See
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-what-i-would-add-to-the-grid-if-i-ran-it-again" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 What I Would Add to the Grid If I Ran It Again
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-follow-up-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common Follow-Up Questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_kv_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 3 - KV Cache - The Real Capacity Constraint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../04_diagnostic_playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 4 - The Diagnostic Playbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../05_quantization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 5 - Quantization - What Each Kind Actually Buys
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../06_attention_kernels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 6 - Attention Kernels - FlashAttention and Online Softmax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../07_parallelism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 7 - Parallelism for Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../08_speculative_decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 8 - Speculative Decoding
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../09_confidential_computing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 9 - Confidential Computing Overhead
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../10_disaggregated_serving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 10 - Disaggregated Prefill/Decode Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../11_cost_modeling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 11 - Cost Modeling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../12_hands_on_lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 12 - The Hands-On Lab
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_numbers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix A - Numbers You Should Know Cold
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_interview_checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix B - Interview Readiness Checklist
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_reading_list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix C - Primary Source Reading List
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#part-1-three-generations-of-batching" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 1: Three Generations of Batching
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 1: Three Generations of Batching">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11-static-batching-and-the-ragged-completion-problem" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 Static Batching and the Ragged-Completion Problem
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12-continuous-in-flight-batching" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 Continuous (In-Flight) Batching
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#13-what-continuous-batching-still-does-not-solve" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.3 What Continuous Batching Still Does Not Solve
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-2-the-throughputlatency-surface-computed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 2: The Throughput/Latency Surface, Computed
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 2: The Throughput/Latency Surface, Computed">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-the-model" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 The Model
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-the-same-surface-sliced-by-context-length" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 The Same Surface, Sliced by Context Length
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-what-this-looks-like-as-a-load-curve" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 What This Looks Like as a Load Curve
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-3-head-of-line-blocking-quantified" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 3: Head-of-Line Blocking, Quantified
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 3: Head-of-Line Blocking, Quantified">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-the-cost-of-one-unchunked-prefill" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 The Cost of One Unchunked Prefill
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-why-it-is-nearly-free-in-compute-terms" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 Why It Is Nearly Free in Compute Terms
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-4-the-scheduler-in-code" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 4: The Scheduler, in Code
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 4: The Scheduler, in Code">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#41-the-central-design-decision-of-vllm-v1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.1 The Central Design Decision of vLLM V1
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#42-the-loop" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.2 The Loop
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#43-the-knobs-and-what-they-actually-do" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4.3 The Knobs and What They Actually Do
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-5-reading-my-own-benchmark-grid-against-this-surface" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 5: Reading My Own Benchmark Grid Against This Surface
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 5: Reading My Own Benchmark Grid Against This Surface">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#51-what-curve-was-i-sampling" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.1 What Curve Was I Sampling?
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#52-what-i-should-have-expected-to-see" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.2 What I Should Have Expected to See
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#53-what-i-would-add-to-the-grid-if-i-ran-it-again" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5.3 What I Would Add to the Grid If I Ran It Again
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-follow-up-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common Follow-Up Questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="note-2-batching-the-throughputlatency-surface">Note 2: Batching — The Throughput/Latency Surface<a class="headerlink" href="#note-2-batching-the-throughputlatency-surface" title="Permanent link">&para;</a></h1>
+<p><a href="../01_prefill_vs_decode/">Note 1</a> established that decode wastes ~89% of an H100's arithmetic at
+batch 32. Batching is the first and cheapest way to spend that inventory: run more sequences through
+the same weight read. This note is about how much that buys, what it costs, and why the modern
+answer — <strong>schedule on a token budget, not on a phase</strong> — makes chunked prefill fall out for free.</p>
+<p>Covered here: <strong>static → dynamic → continuous batching and the waste each removes</strong>, <strong>the
+throughput/latency surface computed for a real model</strong>, <strong>head-of-line blocking quantified</strong>,
+<strong>chunked prefill</strong>, <strong>vLLM's V1 scheduler loop read line by line</strong>, and <strong>what my own three-config
+benchmark grid was actually sampling — including the most likely reason it showed less than
+expected</strong>.</p>
+<div class="admonition info">
+<p class="admonition-title">Provenance</p>
+<p>Scheduler description follows the vLLM <strong>V1</strong> engine, v0.9–v0.10 layout. Defaults such as
+<code>max_num_batched_tokens</code> have changed several times across releases; the mechanism is stable,
+the numbers are not. Check <code>vllm serve --help</code> on the version you are running.</p>
+</div>
+<hr />
+<h2 id="part-1-three-generations-of-batching">Part 1: Three Generations of Batching<a class="headerlink" href="#part-1-three-generations-of-batching" title="Permanent link">&para;</a></h2>
+<h3 id="11-static-batching-and-the-ragged-completion-problem">1.1 Static Batching and the Ragged-Completion Problem<a class="headerlink" href="#11-static-batching-and-the-ragged-completion-problem" title="Permanent link">&para;</a></h3>
+<p>The naive approach: collect <span class="arithmatex">\(B\)</span> requests, run them together until <em>all</em> have emitted EOS, return
+the batch, collect the next one. It is what any framework does by default, and it wastes the GPU in
+proportion to how much output lengths vary.</p>
+<p>Take eight concurrent chat requests with realistic output lengths:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Request</th>
+<th style="text-align: right;">Output tokens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">A</td>
+<td style="text-align: right;">50</td>
+</tr>
+<tr>
+<td style="text-align: left;">B</td>
+<td style="text-align: right;">100</td>
+</tr>
+<tr>
+<td style="text-align: left;">C</td>
+<td style="text-align: right;">150</td>
+</tr>
+<tr>
+<td style="text-align: left;">D</td>
+<td style="text-align: right;">200</td>
+</tr>
+<tr>
+<td style="text-align: left;">E</td>
+<td style="text-align: right;">400</td>
+</tr>
+<tr>
+<td style="text-align: left;">F</td>
+<td style="text-align: right;">600</td>
+</tr>
+<tr>
+<td style="text-align: left;">G</td>
+<td style="text-align: right;">800</td>
+</tr>
+<tr>
+<td style="text-align: left;">H</td>
+<td style="text-align: right;">1,000</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Total useful</strong></td>
+<td style="text-align: right;"><strong>3,300</strong></td>
+</tr>
+</tbody>
+</table>
+<p>A static batch runs for <span class="arithmatex">\(\max = 1{,}000\)</span> steps at batch width 8, i.e. <strong>8,000 sequence-steps</strong> of
+capacity for 3,300 tokens of output. <strong>59% of the batch slots compute padding.</strong> And the waste grows
+with <span class="arithmatex">\(B\)</span>, because the maximum of <span class="arithmatex">\(B\)</span> samples grows while the mean does not: for output lengths that
+are roughly geometric with mean <span class="arithmatex">\(L\)</span>, <span class="arithmatex">\(\mathbb{E}[\max] \approx L \ln B\)</span>, so utilization decays like
+<span class="arithmatex">\(1/\ln B\)</span>. Static batching gets <em>worse</em> as you scale it, which is a genuinely counterintuitive
+property worth being able to state.</p>
+<p>There is a second, worse cost: a request arriving 1 ms after the batch starts waits for the whole
+batch to finish. TTFT inherits the <em>slowest</em> request's total generation time.</p>
+<h3 id="12-continuous-in-flight-batching">1.2 Continuous (In-Flight) Batching<a class="headerlink" href="#12-continuous-in-flight-batching" title="Permanent link">&para;</a></h3>
+<p>The fix, introduced by <a href="https://www.usenix.org/conference/osdi22/presentation/yu">Orca (OSDI '22)</a>
+and now universal, is <strong>iteration-level scheduling</strong>: the batch is re-formed before every forward
+pass. A sequence that emits EOS leaves the batch immediately and its slot is refilled from the
+queue in the <em>next step</em>, not the next batch.</p>
+<pre class="mermaid"><code>flowchart TD
+    subgraph SB ["Static batching · 8 slots"]
+        S1["A ▓▓░░░░░░░░ done, slot idle 950 steps"]
+        S2["H ▓▓▓▓▓▓▓▓▓▓ 1000 steps"]
+        S3["&lt;b&gt;59% of slot-steps wasted&lt;/b&gt;"]
+    end
+    subgraph CB ["Continuous batching · 8 slots"]
+        C1["A ▓▓ → I ▓▓▓▓ → M ▓▓▓▓"]
+        C2["H ▓▓▓▓▓▓▓▓▓▓"]
+        C3["&lt;b&gt;slot refilled the step after EOS&lt;/b&gt;"]
+    end
+    SB --&gt;|"iteration-level scheduling"| CB</code></pre>
+<p>The gain is entirely a utilization gain — the step time for a given batch width is unchanged. Orca
+reported ~36× latency improvement at fixed throughput against FasterTransformer; vLLM reported a
+further 2–4× over Orca, attributable mostly to PagedAttention letting it <em>hold</em> more sequences
+(<a href="../03_kv_cache/">Note 3</a>). The honest summary: <strong>continuous batching removes the waste; paged KV
+raises the ceiling.</strong> They are different mechanisms solving different halves.</p>
+<h3 id="13-what-continuous-batching-still-does-not-solve">1.3 What Continuous Batching Still Does Not Solve<a class="headerlink" href="#13-what-continuous-batching-still-does-not-solve" title="Permanent link">&para;</a></h3>
+<p>Once the batch is re-formed every step, one problem remains: <strong>prefill and decode still contend for
+the same step.</strong> Admitting a 8,000-token prefill means that step does 8,000 tokens of compute
+instead of <span class="arithmatex">\(B\)</span> tokens, and every decoding sequence in the batch waits for it. That is head-of-line
+blocking, and it is what Part 3 quantifies and chunked prefill addresses.</p>
+<hr />
+<h2 id="part-2-the-throughputlatency-surface-computed">Part 2: The Throughput/Latency Surface, Computed<a class="headerlink" href="#part-2-the-throughputlatency-surface-computed" title="Permanent link">&para;</a></h2>
+<h3 id="21-the-model">2.1 The Model<a class="headerlink" href="#21-the-model" title="Permanent link">&para;</a></h3>
+<p>From Note 1, with realistic 70% memory-bandwidth utilization:</p>
+<div class="arithmatex">\[
+T_{\text{step}}(B, S) = \frac{P w + B \cdot S \cdot \text{KV}_{\text{tok}}}{0.7\,\beta}
+\qquad
+\text{Throughput} = \frac{B}{T_{\text{step}}}
+\qquad
+\text{ITL} = T_{\text{step}}
+\]</div>
+<p>For <strong>Llama 3 8B on one H100</strong> (<span class="arithmatex">\(Pw = 16.1\)</span> GB, <span class="arithmatex">\(\text{KV}_{\text{tok}} = 128\)</span> KiB,
+<span class="arithmatex">\(0.7\beta = 2.35\)</span> TB/s), at a fixed context of <span class="arithmatex">\(S = 2{,}048\)</span>:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;"><span class="arithmatex">\(B\)</span></th>
+<th style="text-align: right;">KV bytes/step</th>
+<th style="text-align: right;">Total bytes/step</th>
+<th style="text-align: right;"><strong>ITL (ms)</strong></th>
+<th style="text-align: right;"><strong>Throughput (tok/s)</strong></th>
+<th style="text-align: left;">Feasible?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">0.27 GB</td>
+<td style="text-align: right;">16.3 GB</td>
+<td style="text-align: right;"><strong>6.96</strong></td>
+<td style="text-align: right;"><strong>144</strong></td>
+<td style="text-align: left;">✓</td>
+</tr>
+<tr>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">0.54 GB</td>
+<td style="text-align: right;">16.6 GB</td>
+<td style="text-align: right;">7.08</td>
+<td style="text-align: right;">283</td>
+<td style="text-align: left;">✓</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">1.07 GB</td>
+<td style="text-align: right;">17.1 GB</td>
+<td style="text-align: right;">7.31</td>
+<td style="text-align: right;">547</td>
+<td style="text-align: left;">✓</td>
+</tr>
+<tr>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">2.15 GB</td>
+<td style="text-align: right;">18.2 GB</td>
+<td style="text-align: right;">7.77</td>
+<td style="text-align: right;">1,030</td>
+<td style="text-align: left;">✓</td>
+</tr>
+<tr>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">4.29 GB</td>
+<td style="text-align: right;">20.4 GB</td>
+<td style="text-align: right;">8.68</td>
+<td style="text-align: right;">1,843</td>
+<td style="text-align: left;">✓</td>
+</tr>
+<tr>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">8.59 GB</td>
+<td style="text-align: right;">24.7 GB</td>
+<td style="text-align: right;"><strong>10.51</strong></td>
+<td style="text-align: right;"><strong>3,044</strong></td>
+<td style="text-align: left;">✓</td>
+</tr>
+<tr>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;">17.2 GB</td>
+<td style="text-align: right;">33.2 GB</td>
+<td style="text-align: right;">14.17</td>
+<td style="text-align: right;">4,516</td>
+<td style="text-align: left;">✓</td>
+</tr>
+<tr>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">34.4 GB</td>
+<td style="text-align: right;">50.4 GB</td>
+<td style="text-align: right;">21.50</td>
+<td style="text-align: right;">5,953</td>
+<td style="text-align: left;">✓</td>
+</tr>
+<tr>
+<td style="text-align: right;">202</td>
+<td style="text-align: right;">54.2 GB</td>
+<td style="text-align: right;">70.3 GB</td>
+<td style="text-align: right;">29.96</td>
+<td style="text-align: right;">6,720</td>
+<td style="text-align: left;"><strong>KV budget exhausted</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">68.7 GB</td>
+<td style="text-align: right;">84.8 GB</td>
+<td style="text-align: right;">36.15</td>
+<td style="text-align: right;">7,082</td>
+<td style="text-align: left;">✗ — needs 69 GB of KV, only ~54 GB available</td>
+</tr>
+</tbody>
+</table>
+<p>Three things to read off this table, all of which are the answer to a common interview question:</p>
+<ol>
+<li><strong>Throughput rises 47× while ITL rises only 5.2×</strong> going from <span class="arithmatex">\(B=1\)</span> to <span class="arithmatex">\(B=128\)</span>. That asymmetry
+   is the entire case for batching, and its cause is Principle 2: the 16.1 GB weight term is paid
+   once per step no matter how wide the batch.</li>
+<li><strong>The curve is concave and flattens.</strong> Doubling from 64 to 128 buys 32% more throughput; from
+   128 to 256 would buy 19%. Once the KV term dominates the weight term (at <span class="arithmatex">\(B \approx 60\)</span> here,
+   per Note 1 §4.2), each additional sequence brings its own bytes and batching stops being free.</li>
+<li><strong>The ceiling is capacity, not the curve.</strong> On a single 80 GB H100 you run out of KV blocks at
+   <span class="arithmatex">\(B \approx 202\)</span> before you reach the flat part. <strong>The batch size you can actually run is a KV
+   cache question, not a scheduler question</strong> — which is why <a href="../03_kv_cache/">Note 3</a> exists.</li>
+</ol>
+<h3 id="22-the-same-surface-sliced-by-context-length">2.2 The Same Surface, Sliced by Context Length<a class="headerlink" href="#22-the-same-surface-sliced-by-context-length" title="Permanent link">&para;</a></h3>
+<p>Hold <span class="arithmatex">\(B = 32\)</span> and vary <span class="arithmatex">\(S\)</span>, for the same model and GPU:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Context <span class="arithmatex">\(S\)</span></th>
+<th style="text-align: right;">KV/seq</th>
+<th style="text-align: right;">KV bytes/step</th>
+<th style="text-align: right;">ITL (ms)</th>
+<th style="text-align: right;">Throughput (tok/s)</th>
+<th style="text-align: right;">Max feasible <span class="arithmatex">\(B\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">512</td>
+<td style="text-align: right;">64 MiB</td>
+<td style="text-align: right;">2.1 GB</td>
+<td style="text-align: right;">7.75</td>
+<td style="text-align: right;">4,127</td>
+<td style="text-align: right;">811 (<code>max_num_seqs</code> usually binds first)</td>
+</tr>
+<tr>
+<td style="text-align: right;">2,048</td>
+<td style="text-align: right;">256 MiB</td>
+<td style="text-align: right;">8.6 GB</td>
+<td style="text-align: right;">10.51</td>
+<td style="text-align: right;">3,044</td>
+<td style="text-align: right;">202</td>
+</tr>
+<tr>
+<td style="text-align: right;">8,192</td>
+<td style="text-align: right;">1 GiB</td>
+<td style="text-align: right;">34.4 GB</td>
+<td style="text-align: right;">21.5</td>
+<td style="text-align: right;">1,488</td>
+<td style="text-align: right;">50</td>
+</tr>
+<tr>
+<td style="text-align: right;">32,768</td>
+<td style="text-align: right;">4 GiB</td>
+<td style="text-align: right;">137 GB</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong>12</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">131,072</td>
+<td style="text-align: right;">16 GiB</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong>3</strong></td>
+</tr>
+</tbody>
+</table>
+<p>At 32K context, batch 32 does not fit at all — 137 GB of KV against a ~54 GB budget. <strong>The context
+window is not a latency knob; it is a concurrency knob</strong>, and it moves concurrency by a factor
+equal to the length ratio. Quadrupling context divides achievable batch by four, which divides
+throughput by roughly four, which multiplies cost per token by roughly four
+(<a href="../11_cost_modeling/">Note 11</a>).</p>
+<h3 id="23-what-this-looks-like-as-a-load-curve">2.3 What This Looks Like as a Load Curve<a class="headerlink" href="#23-what-this-looks-like-as-a-load-curve" title="Permanent link">&para;</a></h3>
+<p>Real serving benchmarks sweep <em>request rate</em>, not batch size, and the surface above turns into the
+familiar hockey stick:</p>
+<pre class="mermaid"><code>flowchart LR
+    A["Low rate&lt;br&gt;B settles small&lt;br&gt;ITL ≈ floor&lt;br&gt;TTFT ≈ prefill time"] --&gt; B["Knee&lt;br&gt;B rises to fill capacity&lt;br&gt;ITL climbing&lt;br&gt;TTFT still low"]
+    B --&gt; C["Saturation&lt;br&gt;B pinned at max_num_seqs&lt;br&gt;or KV budget&lt;br&gt;throughput flat"]
+    C --&gt; D["Overload&lt;br&gt;queue grows unboundedly&lt;br&gt;&lt;b&gt;TTFT → ∞&lt;/b&gt;&lt;br&gt;ITL flat, preemptions rise"]</code></pre>
+<p>The diagnostic value is in the last two boxes: <strong>past saturation, throughput stops rising and TTFT
+absorbs all additional load, while ITL stays roughly flat.</strong> So "TTFT is climbing but ITL is stable"
+is not a mystery — it is the signature of a saturated server, and the fix is capacity or admission
+control, not kernel tuning. This is the first branch of <a href="../04_diagnostic_playbook/">Note 4</a>'s tree.</p>
+<hr />
+<h2 id="part-3-head-of-line-blocking-quantified">Part 3: Head-of-Line Blocking, Quantified<a class="headerlink" href="#part-3-head-of-line-blocking-quantified" title="Permanent link">&para;</a></h2>
+<h3 id="31-the-cost-of-one-unchunked-prefill">3.1 The Cost of One Unchunked Prefill<a class="headerlink" href="#31-the-cost-of-one-unchunked-prefill" title="Permanent link">&para;</a></h3>
+<p>Take a server steadily decoding 32 sequences of an 8B model at ITL 10.5 ms. A request arrives with
+an 8,192-token prompt. Its prefill costs</p>
+<div class="arithmatex">\[
+2 \times 8.03\text{e}9 \times 8192 = 1.32 \times 10^{14}\ \text{FLOPs}
+\]</div>
+<p>At a realistic 50% MFU on an H100, that is <strong>267 ms in a single forward pass</strong>.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: left;">Without chunking</th>
+<th style="text-align: left;">With 512-token chunks</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Steps the prefill occupies</td>
+<td style="text-align: left;">1</td>
+<td style="text-align: left;">16</td>
+</tr>
+<tr>
+<td style="text-align: left;">Added time per affected step</td>
+<td style="text-align: left;">+267 ms</td>
+<td style="text-align: left;">+17 ms</td>
+</tr>
+<tr>
+<td style="text-align: left;">ITL seen by the other 32 sequences</td>
+<td style="text-align: left;"><strong>10.5 ms → 277 ms</strong> (26×)</td>
+<td style="text-align: left;">10.5 ms → 27 ms (2.6×), for 16 steps</td>
+</tr>
+<tr>
+<td style="text-align: left;">p99 ITL impact</td>
+<td style="text-align: left;">One catastrophic outlier</td>
+<td style="text-align: left;">A visible but bounded plateau</td>
+</tr>
+<tr>
+<td style="text-align: left;">TTFT of the arriving request</td>
+<td style="text-align: left;">267 ms</td>
+<td style="text-align: left;">~290 ms (slightly worse — it now waits between chunks)</td>
+</tr>
+</tbody>
+</table>
+<p>That row-by-row comparison <em>is</em> the argument for chunked prefill, and note the last row: <strong>TTFT gets
+slightly worse.</strong> Chunked prefill is not free; it trades a small, uniform TTFT regression for the
+elimination of ITL outliers. If your SLO is "p99 TTFT under 500 ms" and you do not care about ITL
+jitter, chunked prefill is the wrong choice — which is exactly the kind of nuance that separates
+having a causal model from reciting a feature list.</p>
+<h3 id="32-why-it-is-nearly-free-in-compute-terms">3.2 Why It Is Nearly Free in Compute Terms<a class="headerlink" href="#32-why-it-is-nearly-free-in-compute-terms" title="Permanent link">&para;</a></h3>
+<p>Splitting a prefill into chunks does not increase FLOPs for the weight matrices, and increases
+attention FLOPs only slightly: each chunk must attend to all previously computed positions, which
+is the same total work as one pass, plus a small amount of redundant KV re-reading at chunk
+boundaries. The real cost is that <strong>each chunk is a smaller GEMM</strong>. A 512-token chunk has arithmetic
+intensity 512 — still above the 295 ridge point, so still compute-bound, but with worse GEMM shapes
+and more per-step overhead. Below ~256 tokens per chunk you fall under the ridge point and the
+prefill itself becomes memory-bound, which is a real and avoidable regression.</p>
+<p><strong>Rule of thumb: keep the chunk at or above ~512 tokens.</strong> That is the derivation behind a default
+that is otherwise arbitrary-looking.</p>
+<hr />
+<h2 id="part-4-the-scheduler-in-code">Part 4: The Scheduler, in Code<a class="headerlink" href="#part-4-the-scheduler-in-code" title="Permanent link">&para;</a></h2>
+<h3 id="41-the-central-design-decision-of-vllm-v1">4.1 The Central Design Decision of vLLM V1<a class="headerlink" href="#41-the-central-design-decision-of-vllm-v1" title="Permanent link">&para;</a></h3>
+<p>V0 had explicit prefill and decode phases, and chunked prefill was a mode you enabled. <strong>V1 removed
+the distinction entirely.</strong> Every request carries <code>num_computed_tokens</code> and <code>num_tokens</code>; the
+scheduler's only job each iteration is to distribute a <strong>token budget</strong> across requests. A decode is
+simply a request that needs one more token. A prefill chunk is a request that needs many more.</p>
+<p>The consequence is worth stating explicitly because it is elegant and interviewers like it:
+<strong>chunked prefill is not a feature in V1 — it is what scheduling on a token budget does by
+construction.</strong></p>
+<h3 id="42-the-loop">4.2 The Loop<a class="headerlink" href="#42-the-loop" title="Permanent link">&para;</a></h3>
+<p>In <code>vllm/v1/core/sched/scheduler.py</code>, <code>Scheduler.schedule()</code>, the shape is:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Paraphrased from vllm/v1/core/sched/scheduler.py — Scheduler.schedule()</span>
+<span class="n">token_budget</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">max_num_batched_tokens</span>
+
+<span class="c1"># Phase A: RUNNING requests get first claim on the budget.</span>
+<span class="k">while</span> <span class="n">req_index</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">running</span><span class="p">):</span>
+    <span class="n">request</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">running</span><span class="p">[</span><span class="n">req_index</span><span class="p">]</span>
+    <span class="n">num_new_tokens</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">num_tokens</span> <span class="o">-</span> <span class="n">request</span><span class="o">.</span><span class="n">num_computed_tokens</span><span class="p">,</span>
+                         <span class="n">token_budget</span><span class="p">)</span>
+    <span class="c1"># Try to grow this request&#39;s KV allocation by num_new_tokens.</span>
+    <span class="k">while</span> <span class="kc">True</span><span class="p">:</span>
+        <span class="n">new_blocks</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">kv_cache_manager</span><span class="o">.</span><span class="n">allocate_slots</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">num_new_tokens</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">new_blocks</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">break</span>
+        <span class="c1"># Out of KV blocks: evict the lowest-priority running request.</span>
+        <span class="n">preempted</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">running</span><span class="o">.</span><span class="n">pop</span><span class="p">()</span>          <span class="c1"># LIFO: newest arrival first</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">kv_cache_manager</span><span class="o">.</span><span class="n">free</span><span class="p">(</span><span class="n">preempted</span><span class="p">)</span>
+        <span class="n">preempted</span><span class="o">.</span><span class="n">status</span> <span class="o">=</span> <span class="n">RequestStatus</span><span class="o">.</span><span class="n">PREEMPTED</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">waiting</span><span class="o">.</span><span class="n">appendleft</span><span class="p">(</span><span class="n">preempted</span><span class="p">)</span>
+    <span class="n">token_budget</span> <span class="o">-=</span> <span class="n">num_new_tokens</span>
+    <span class="n">req_index</span> <span class="o">+=</span> <span class="mi">1</span>
+
+<span class="c1"># Phase B: WAITING requests fill whatever budget remains.</span>
+<span class="k">while</span> <span class="bp">self</span><span class="o">.</span><span class="n">waiting</span> <span class="ow">and</span> <span class="n">token_budget</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="ow">and</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">running</span><span class="p">)</span> <span class="o">&lt;</span> <span class="bp">self</span><span class="o">.</span><span class="n">max_num_seqs</span><span class="p">:</span>
+    <span class="n">request</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">waiting</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="n">computed_blocks</span><span class="p">,</span> <span class="n">num_computed</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">kv_cache_manager</span><span class="o">.</span><span class="n">get_computed_blocks</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>  <span class="c1"># prefix cache</span>
+    <span class="n">num_new_tokens</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">request</span><span class="o">.</span><span class="n">num_tokens</span> <span class="o">-</span> <span class="n">num_computed</span><span class="p">,</span> <span class="n">token_budget</span><span class="p">)</span>
+    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">kv_cache_manager</span><span class="o">.</span><span class="n">allocate_slots</span><span class="p">(</span><span class="n">request</span><span class="p">,</span> <span class="n">num_new_tokens</span><span class="p">)</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">break</span>                                   <span class="c1"># no capacity; stop admitting</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">waiting</span><span class="o">.</span><span class="n">popleft</span><span class="p">()</span>
+    <span class="bp">self</span><span class="o">.</span><span class="n">running</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">request</span><span class="p">)</span>
+    <span class="n">token_budget</span> <span class="o">-=</span> <span class="n">num_new_tokens</span>
+</code></pre></div>
+<p>Five behaviours to extract from that, each of which is a question you might be asked:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Behaviour</th>
+<th style="text-align: left;">Where</th>
+<th style="text-align: left;">Why it matters</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Running before waiting</strong></td>
+<td style="text-align: left;">Phase A precedes Phase B</td>
+<td style="text-align: left;">Work in flight is never starved by new arrivals; this is what makes ITL stable and TTFT the variable that absorbs overload</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Preemption is LIFO</strong></td>
+<td style="text-align: left;"><code>self.running.pop()</code></td>
+<td style="text-align: left;">The newest request is evicted, so old requests make progress. Avoids the livelock where everyone is preempted equally</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Preemption recomputes</strong></td>
+<td style="text-align: left;">Freed blocks, <code>PREEMPTED</code> status</td>
+<td style="text-align: left;">V1 discards KV and re-prefills on resume rather than swapping to host. Recompute is compute-bound and cheap; swapping 2.7 GB over PCIe is not</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Prefix cache hit shrinks the prefill</strong></td>
+<td style="text-align: left;"><code>get_computed_blocks</code> in Phase B</td>
+<td style="text-align: left;">A cached prefix reduces <code>num_new_tokens</code> directly, so TTFT falls proportionally (<a href="../03_kv_cache/">Note 3</a>)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Two independent caps</strong></td>
+<td style="text-align: left;"><code>max_num_batched_tokens</code>, <code>max_num_seqs</code></td>
+<td style="text-align: left;">The first bounds work per step (ITL); the second bounds concurrency (memory). Confusing them is a common tuning error</td>
+</tr>
+</tbody>
+</table>
+<h3 id="43-the-knobs-and-what-they-actually-do">4.3 The Knobs and What They Actually Do<a class="headerlink" href="#43-the-knobs-and-what-they-actually-do" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Flag</th>
+<th style="text-align: left;">Bounds</th>
+<th style="text-align: left;">Raise it to</th>
+<th style="text-align: left;">Lower it to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><code>--max-num-batched-tokens</code></td>
+<td style="text-align: left;">Tokens processed per step</td>
+<td style="text-align: left;">Improve TTFT and prefill throughput</td>
+<td style="text-align: left;">Reduce ITL spikes; smooth p99</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--max-num-seqs</code></td>
+<td style="text-align: left;">Sequences resident in the batch</td>
+<td style="text-align: left;">Improve throughput</td>
+<td style="text-align: left;">Reduce ITL and KV pressure</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--gpu-memory-utilization</code></td>
+<td style="text-align: left;">Fraction of HBM given to weights + KV</td>
+<td style="text-align: left;">Raise concurrency ceiling</td>
+<td style="text-align: left;">Leave headroom for activation spikes / CUDA graphs</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--max-model-len</code></td>
+<td style="text-align: left;">Per-request context cap</td>
+<td style="text-align: left;">Serve longer prompts</td>
+<td style="text-align: left;">Bound worst-case per-request KV</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--enable-prefix-caching</code></td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Share KV across common prefixes</td>
+<td style="text-align: left;">(on by default in V1)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>--long-prefill-token-threshold</code></td>
+<td style="text-align: left;">When a prefill counts as "long"</td>
+<td style="text-align: left;">—</td>
+<td style="text-align: left;">Isolate long prefills from the latency-critical path</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition warning">
+<p class="admonition-title">The knob that does less than people expect</p>
+<p><code>--max-model-len</code> does <strong>not</strong> size the KV cache pool. In vLLM the pool is
+<code>gpu_memory_utilization × HBM − weights − activation reserve</code>, computed once at startup and
+independent of <code>max_model_len</code>. Lowering <code>max_model_len</code> from 32K to 8K does not free memory and
+does not raise concurrency; it only rejects longer requests and changes some profiling
+heuristics. This matters directly for reading a benchmark grid — see Part 5.</p>
+</div>
+<hr />
+<h2 id="part-5-reading-my-own-benchmark-grid-against-this-surface">Part 5: Reading My Own Benchmark Grid Against This Surface<a class="headerlink" href="#part-5-reading-my-own-benchmark-grid-against-this-surface" title="Permanent link">&para;</a></h2>
+<p>My Gemini-on-GDC benchmark measured TTFT, inter-token latency, total response time, requests per
+minute and model loading time, plus CPU/memory/GPU utilization at the confidential-VM and pod
+layers, across <strong>CPU pinning on/off × three serving configurations differing in batch size and
+context window</strong>, all under confidential computing.</p>
+<h3 id="51-what-curve-was-i-sampling">5.1 What Curve Was I Sampling?<a class="headerlink" href="#51-what-curve-was-i-sampling" title="Permanent link">&para;</a></h3>
+<p>The three configurations are three points on the surface in Part 2 — but which points depends
+entirely on the load generator, and that is the part worth being precise about.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Config axis</th>
+<th style="text-align: left;">What it moves on the surface</th>
+<th style="text-align: left;">Observable only if…</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Batch size</strong> (<code>max_num_seqs</code>-equivalent)</td>
+<td style="text-align: left;">The concurrency <em>ceiling</em>, i.e. how far right you can travel on the §2.1 curve</td>
+<td style="text-align: left;">…offered load was high enough to reach the old ceiling. Below it, the knob is inert</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Context window</strong> (<code>max_model_len</code>-equivalent)</td>
+<td style="text-align: left;">The per-request KV <em>cap</em>, and — only in engines that size the pool from it — the concurrency ceiling</td>
+<td style="text-align: left;">…requests actually used the longer context. Short prompts under a 32K cap consume 2K of KV, not 32K</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The most likely reason a config sweep under-delivers is that both knobs are ceilings, and the
+load never reached the ceiling.</strong> If the client ran at fixed concurrency 16 and the three configs
+set maximum batch to 32, 64 and 128, all three runs executed at batch 16 — three measurements of
+the same point. The batch size that matters is the <em>achieved</em> one, not the <em>configured</em> one.</p>
+<p>The metric that settles this in one look is the running-batch gauge — <code>vllm:num_requests_running</code>
+and <code>vllm:num_requests_waiting</code> in vLLM, or the engine's equivalent. If <code>num_requests_waiting</code> was
+persistently zero, the server was never saturated and no configuration difference could have shown
+up in throughput.</p>
+<h3 id="52-what-i-should-have-expected-to-see">5.2 What I Should Have Expected to See<a class="headerlink" href="#52-what-i-should-have-expected-to-see" title="Permanent link">&para;</a></h3>
+<p>Given saturation, the shapes predicted by Parts 2 and 3 are:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Metric</th>
+<th style="text-align: left;">Expected shape vs. batch-size config</th>
+<th style="text-align: left;">Expected shape vs. context-window config</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>ITL</strong></td>
+<td style="text-align: left;">Rises smoothly and slightly superlinearly; roughly $\propto (Pw + B S \text{KV}) $</td>
+<td style="text-align: left;">Rises linearly in the context <em>actually used</em>, not the context configured</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>TTFT</strong></td>
+<td style="text-align: left;">Flat until saturation, then a cliff as queueing dominates</td>
+<td style="text-align: left;">Rises quadratically once <span class="arithmatex">\(S &gt; P/(n_L d)\)</span>; below that, linearly</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>RPM / throughput</strong></td>
+<td style="text-align: left;">Concave, saturating; large gains early, diminishing past the KV/weight crossover</td>
+<td style="text-align: left;">Falls roughly as <span class="arithmatex">\(1/S\)</span> because achievable concurrency does</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Total response time</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\(\text{TTFT} + (N_{\text{out}}-1)\,\text{ITL}\)</span>, so decode-dominated for long outputs</td>
+<td style="text-align: left;">Same decomposition</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>GPU utilization (<code>nvidia-smi</code>)</strong></td>
+<td style="text-align: left;">Near-100% and <strong>uninformative</strong> at every configuration</td>
+<td style="text-align: left;">Same</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Model loading time</strong></td>
+<td style="text-align: left;">Independent of all of these</td>
+<td style="text-align: left;">Independent — but the one metric confidential computing <em>does</em> move (<a href="../09_confidential_computing/">Note 9</a>)</td>
+</tr>
+</tbody>
+</table>
+<p>The GPU-utilization row is worth flagging as a lesson: <code>nvidia-smi</code> utilization reports whether a
+kernel was resident, not whether the tensor cores or the memory system were busy. In a decode-bound
+server it reads ~100% at batch 1 and at batch 128 alike. <strong>The utilization signal that would have
+been diagnostic is MBU</strong> — bytes the model must read per step ÷ step time ÷ peak bandwidth — which
+requires knowing weight bytes and KV bytes, i.e. requires exactly the model in Note 1.</p>
+<h3 id="53-what-i-would-add-to-the-grid-if-i-ran-it-again">5.3 What I Would Add to the Grid If I Ran It Again<a class="headerlink" href="#53-what-i-would-add-to-the-grid-if-i-ran-it-again" title="Permanent link">&para;</a></h3>
+<ol>
+<li><strong>Sweep offered load, not just configuration.</strong> The surface is two-dimensional; three
+   configurations at one load level sample one line through it.</li>
+<li><strong>Log achieved batch and queue depth per step.</strong> Without them, a null result is
+   uninterpretable — you cannot distinguish "the knob does nothing" from "the knob was never
+   engaged."</li>
+<li><strong>Report p50/p95/p99 for ITL, not the mean.</strong> Head-of-line blocking (Part 3) shows up almost
+   entirely in the tail; a mean ITL can hide a 26× outlier on every long prompt.</li>
+<li><strong>Record preemption counts.</strong> A rising preemption counter is the unambiguous signature of the KV
+   ceiling, and it converts "throughput plateaued" into "throughput plateaued <em>because of capacity</em>."</li>
+<li><strong>Fix prompt and output length distributions across configs.</strong> Otherwise the context-window axis
+   confounds with the traffic mix, and the ITL differences are not attributable.</li>
+</ol>
+<div class="admonition quote">
+<p class="admonition-title">Say this out loud</p>
+<p>Batching works because the weight read is amortized: going from batch 1 to 128 on an 8B model
+multiplies throughput by ~47 while multiplying ITL by only ~5. It stops working when per-sequence
+KV traffic overtakes the fixed weight traffic — around batch 60 at 2K context, batch 15 at 8K —
+and it is capped before that by KV capacity, not by the scheduler. Continuous batching removes
+the ragged-completion waste; chunked prefill removes the head-of-line blocking that continuous
+batching leaves behind, converting one 267 ms ITL spike into sixteen 17 ms ones at the cost of a
+small TTFT regression. In vLLM V1 both fall out of a single design decision: schedule against a
+token budget rather than against a phase.</p>
+</div>
+<hr />
+<h2 id="common-follow-up-questions">Common Follow-Up Questions<a class="headerlink" href="#common-follow-up-questions" title="Permanent link">&para;</a></h2>
+<p><strong>1. If larger batches are so good for throughput, why not set <code>max_num_seqs</code> to 1024?</strong>
+Three reasons, in order of how quickly they bite. First, KV capacity: at 2K context on an 80 GB
+H100, an 8B model runs out of blocks around batch 202, and past that the scheduler preempts, which
+converts throughput into TTFT variance. Second, ITL: the §2.1 table shows ITL rising from 7 ms to
+36 ms across the range, and most serving SLOs cap ITL. Third, diminishing returns: past the KV/weight
+crossover each new sequence brings its own bandwidth cost, so throughput is concave and the last
+doubling buys under 20%.</p>
+<p><strong>2. Chunked prefill improves ITL. Why is it not on unconditionally, and what does it cost?</strong>
+It costs a little TTFT — the prefill is now spread across more steps, so it completes slightly
+later — and it costs GEMM efficiency if the chunk is small. Under ~256 tokens per chunk you drop
+below the arithmetic-intensity ridge point and the prefill itself becomes memory-bound. On a
+deployment with a strict TTFT SLO, no ITL SLO, and mostly short prompts, plain scheduling is
+defensible. In vLLM V1 the mechanism is unconditional because it is inherent to token-budget
+scheduling; what you tune is the budget.</p>
+<p><strong>3. What happens when the KV cache runs out mid-generation?</strong>
+The scheduler preempts. In vLLM V1 the evicted request's blocks are freed and its tokens are
+recomputed when it resumes, LIFO by arrival so that older requests still make progress. The cost is
+one extra prefill of everything generated so far, which is why a preemption storm shows up as a TTFT
+cliff and a throughput plateau simultaneously. The alternative — swapping KV to host memory — was
+used in V0 and is usually worse: 2.7 GB over PCIe at ~25 GB/s effective is ~110 ms, versus
+recomputing that prefill at compute-bound rates.</p>
+<p><strong>4. My throughput plateaued but GPU utilization reads 100%. What is happening?</strong>
+<code>nvidia-smi</code> utilization means "a kernel was resident during the sampling window," which is true in
+a decode loop at any batch size. It is not a saturation signal. Check three things instead: MBU
+(60–80% is healthy), <code>vllm:num_requests_waiting</code> (nonzero means you are demand-limited at the
+scheduler, not the kernel), and <code>vllm:num_preemptions_total</code> (nonzero means you are KV-capacity
+limited). Those three distinguish the three plateaus that all look identical in <code>nvidia-smi</code>.</p>
+<p><strong>5. Why does vLLM prefer to recompute a preempted request rather than swap its KV to host memory?</strong>
+Because recomputation is compute-bound and the GPU has compute to spare, whereas swapping is
+PCIe-bandwidth-bound and PCIe is 30–100× slower than HBM. Recomputing an 8K prefill for an 8B model
+is ~130 ms of otherwise-idle FLOPs; moving its 1 GiB of KV over PCIe Gen5 at realistic rates is
+~40 ms <em>each way</em> plus the allocation churn, and it consumes host bandwidth that the CPU needs. The
+asymmetry gets even stronger under confidential computing, where host↔device transfers are encrypted
+(<a href="../09_confidential_computing/">Note 9</a>).</p>
+<p><strong>6. Two deployments have identical hardware and model. One has ITL 12 ms, the other 30 ms. Name
+three causes.</strong>
+(a) Different achieved batch size — 30 ms is roughly what batch 128 predicts, 12 ms is roughly batch
+16, so check <code>num_requests_running</code> before anything else. (b) Different context lengths in flight —
+KV traffic scales with <span class="arithmatex">\(B \times S\)</span>, so the same batch at 8K instead of 2K quadruples the KV term.
+(c) An unchunked long prefill landing in the batch, inflating p99 while p50 stays at 12 ms — which
+is why the mean is the wrong statistic to compare here.</p>
+<p><strong>7. Does increasing tensor parallelism let you increase batch size?</strong>
+Yes, twice over, and for two distinct reasons that are worth separating. TP=8 divides the weight
+memory per GPU by 8, freeing capacity for KV blocks and raising the concurrency ceiling. It also
+divides per-step bytes by 8, lowering ITL and giving you latency headroom to spend on a wider batch.
+The cost is aggregate: 8 GPUs serving what one could hold means cost per token rises unless the
+extra throughput more than compensates, which it usually does not below the point where the model
+no longer fits (<a href="../11_cost_modeling/">Note 11</a>).</p>
+<p><strong>8. A config sweep over <code>max_num_seqs</code> shows no difference in any metric. What is your first
+hypothesis?</strong>
+That the offered load never reached the <em>old</em> ceiling, so all three configurations ran at the same
+achieved batch size. <code>max_num_seqs</code> is an upper bound, not a target. Confirm by plotting
+<code>vllm:num_requests_running</code> — if it sat well below the smallest configured limit and
+<code>num_requests_waiting</code> was zero, the knob was never engaged and the null result says nothing about
+batching. The second hypothesis is that the KV budget, not <code>max_num_seqs</code>, was the binding
+constraint in all three runs, in which case raising the sequence cap cannot help by construction.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

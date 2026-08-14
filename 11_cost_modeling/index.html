@@ -1,0 +1,1755 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU">
+      
+      
+        <meta name="author" content="linghuanym">
+      
+      
+        <link rel="canonical" href="https://marinette101.github.io/inference-optimization/11_cost_modeling/">
+      
+      
+        <link rel="prev" href="../10_disaggregated_serving/">
+      
+      
+        <link rel="next" href="../12_hands_on_lab/">
+      
+      
+        
+          <link rel="alternate" href="./" hreflang="en">
+        
+          <link rel="alternate" href="../zh/11_cost_modeling/" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Note 11 - Cost Modeling - LLM Inference Performance & Cost Optimization</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/custom.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#note-11-cost-modeling" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="LLM Inference Performance &amp; Cost Optimization" class="md-header__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            LLM Inference Performance & Cost Optimization
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Note 11 - Cost Modeling
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh/11_cost_modeling/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="LLM Inference Performance &amp; Cost Optimization" class="md-nav__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    LLM Inference Performance & Cost Optimization
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Problem Statement & Curriculum
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_prefill_vs_decode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 1 - Prefill vs Decode - Two Different Machines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_batching/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 2 - Batching - The Throughput/Latency Surface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_kv_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 3 - KV Cache - The Real Capacity Constraint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../04_diagnostic_playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 4 - The Diagnostic Playbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../05_quantization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 5 - Quantization - What Each Kind Actually Buys
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../06_attention_kernels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 6 - Attention Kernels - FlashAttention and Online Softmax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../07_parallelism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 7 - Parallelism for Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../08_speculative_decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 8 - Speculative Decoding
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../09_confidential_computing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 9 - Confidential Computing Overhead
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../10_disaggregated_serving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 10 - Disaggregated Prefill/Decode Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 11 - Cost Modeling
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 11 - Cost Modeling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#part-1-the-formula" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 1: The Formula
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-2-worked-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 2: Worked Models
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 2: Worked Models">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-llama-3-8b-on-one-h100-2k-context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 Llama 3 8B on One H100, 2K Context
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-llama-3-70b-on-8h100-tp8-8k-context-batch-128" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 Llama 3 70B on 8×H100 (TP=8), 8K Context, Batch 128
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-input-tokens-cost-far-less-than-output-tokens" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 Input Tokens Cost Far Less Than Output Tokens
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#24-long-context-costs-linearly" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4 Long Context Costs Linearly
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-3-utilization-dominates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 3: Utilization Dominates
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 3: Utilization Dominates">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-why-u-is-usually-low" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 Why \(U\) Is Usually Low
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-the-levers-ranked-by-magnitude" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 The Levers, Ranked by Magnitude
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-the-interaction-nobody-mentions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 The Interaction Nobody Mentions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-4-choosing-an-accelerator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 4: Choosing an Accelerator
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-5-the-reduce-serving-cost-playbook" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 5: The "Reduce Serving Cost" Playbook
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 5: The &#34;Reduce Serving Cost&#34; Playbook">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-metrics-to-report" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Metrics to Report
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-follow-up-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common Follow-Up Questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../12_hands_on_lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 12 - The Hands-On Lab
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_numbers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix A - Numbers You Should Know Cold
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_interview_checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix B - Interview Readiness Checklist
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_reading_list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix C - Primary Source Reading List
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#part-1-the-formula" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 1: The Formula
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-2-worked-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 2: Worked Models
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 2: Worked Models">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21-llama-3-8b-on-one-h100-2k-context" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 Llama 3 8B on One H100, 2K Context
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-llama-3-70b-on-8h100-tp8-8k-context-batch-128" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 Llama 3 70B on 8×H100 (TP=8), 8K Context, Batch 128
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23-input-tokens-cost-far-less-than-output-tokens" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 Input Tokens Cost Far Less Than Output Tokens
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#24-long-context-costs-linearly" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.4 Long Context Costs Linearly
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-3-utilization-dominates" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 3: Utilization Dominates
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 3: Utilization Dominates">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-why-u-is-usually-low" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 Why \(U\) Is Usually Low
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-the-levers-ranked-by-magnitude" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 The Levers, Ranked by Magnitude
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33-the-interaction-nobody-mentions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 The Interaction Nobody Mentions
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-4-choosing-an-accelerator" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 4: Choosing an Accelerator
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#part-5-the-reduce-serving-cost-playbook" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Part 5: The "Reduce Serving Cost" Playbook
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="Part 5: The &#34;Reduce Serving Cost&#34; Playbook">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#the-metrics-to-report" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The Metrics to Report
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#common-follow-up-questions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Common Follow-Up Questions
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="note-11-cost-modeling">Note 11: Cost Modeling<a class="headerlink" href="#note-11-cost-modeling" title="Permanent link">&para;</a></h1>
+<p>Every optimization in these notes eventually has to answer to one number. This note builds that
+number from the ground up, shows which terms actually move it, and — the part that matters most —
+shows that <strong>the largest term is usually not the one engineers optimize.</strong></p>
+<div class="admonition warning">
+<p class="admonition-title">Provenance: prices are the least durable numbers here</p>
+<p>GPU rental prices vary by <strong>3–5×</strong> between hyperscaler on-demand, neocloud, and committed-use
+contracts, and they move quarter to quarter. Everything below uses <strong>$3.00/GPU-hour for H100</strong> as
+a working figure, chosen as a mid-range neocloud/committed rate. <strong>Substitute your own price; the
+structure of the argument is what transfers.</strong> Throughput figures come from the Note 1–3 model at
+70% memory-bandwidth utilization.</p>
+</div>
+<hr />
+<h2 id="part-1-the-formula">Part 1: The Formula<a class="headerlink" href="#part-1-the-formula" title="Permanent link">&para;</a></h2>
+<div class="arithmatex">\[
+\boxed{\;\text{Cost per } 10^6 \text{ output tokens} = \frac{p \times N_{\text{GPU}} \times 10^6}{3600 \times \text{tok/s} \times U}\;}
+\]</div>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Symbol</th>
+<th style="text-align: left;">Meaning</th>
+<th style="text-align: left;">Typical range</th>
+<th style="text-align: left;">Who controls it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><span class="arithmatex">\(p\)</span></td>
+<td style="text-align: left;">$ per GPU-hour</td>
+<td style="text-align: left;">1.5 – 12</td>
+<td style="text-align: left;">Procurement</td>
+</tr>
+<tr>
+<td style="text-align: left;"><span class="arithmatex">\(N_{\text{GPU}}\)</span></td>
+<td style="text-align: left;">GPUs per replica (= TP × PP)</td>
+<td style="text-align: left;">1 – 16</td>
+<td style="text-align: left;">Serving config (<a href="../07_parallelism/">Note 7</a>)</td>
+</tr>
+<tr>
+<td style="text-align: left;">tok/s</td>
+<td style="text-align: left;">Output tokens/s per replica at capacity</td>
+<td style="text-align: left;">1,000 – 10,000</td>
+<td style="text-align: left;">Everything in Notes 1–8</td>
+</tr>
+<tr>
+<td style="text-align: left;"><span class="arithmatex">\(U\)</span></td>
+<td style="text-align: left;">Fraction of wall-clock time actually serving</td>
+<td style="text-align: left;"><strong>0.2 – 0.9</strong></td>
+<td style="text-align: left;">Fleet architecture</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Four terms, and <span class="arithmatex">\(U\)</span> has the widest range of any of them.</strong> A perfectly tuned server at 25%
+utilization costs more per token than a mediocre one at 90%. Hold that thought through Part 3.</p>
+<hr />
+<h2 id="part-2-worked-models">Part 2: Worked Models<a class="headerlink" href="#part-2-worked-models" title="Permanent link">&para;</a></h2>
+<h3 id="21-llama-3-8b-on-one-h100-2k-context">2.1 Llama 3 8B on One H100, 2K Context<a class="headerlink" href="#21-llama-3-8b-on-one-h100-2k-context" title="Permanent link">&para;</a></h3>
+<p>From <a href="../02_batching/">Note 2 §2.1</a>, at the KV-capacity ceiling (<span class="arithmatex">\(B \approx 202\)</span>), step time is
+<span class="arithmatex">\((16.1 + 54.4)/2.345 = 30.1\)</span> ms, so throughput is <span class="arithmatex">\(202/30.1\ \text{ms} = 6{,}720\)</span> tok/s.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Utilization <span class="arithmatex">\(U\)</span></th>
+<th style="text-align: right;">Cost per 1M output tokens</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1.00 (theoretical)</td>
+<td style="text-align: right;"><strong>$0.124</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">0.70 (well-run fleet)</td>
+<td style="text-align: right;">$0.177</td>
+</tr>
+<tr>
+<td style="text-align: right;">0.40 (typical)</td>
+<td style="text-align: right;"><strong>$0.310</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">0.25 (peak-provisioned, diurnal traffic)</td>
+<td style="text-align: right;">$0.496</td>
+</tr>
+</tbody>
+</table>
+<h3 id="22-llama-3-70b-on-8h100-tp8-8k-context-batch-128">2.2 Llama 3 70B on 8×H100 (TP=8), 8K Context, Batch 128<a class="headerlink" href="#22-llama-3-70b-on-8h100-tp8-8k-context-batch-128" title="Permanent link">&para;</a></h3>
+<p>Per GPU per step: 17.65 GB of weights + 42.9 GB of KV = 60.6 GB, ÷ 2.345 TB/s = 25.8 ms →
+<strong>4,950 tok/s</strong>. With 8 GPUs at $3/hr = $24/hr:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Configuration</th>
+<th style="text-align: right;">tok/s</th>
+<th style="text-align: right;">Cost per 1M output tokens (<span class="arithmatex">\(U = 1\)</span>)</th>
+<th style="text-align: right;">at <span class="arithmatex">\(U = 0.4\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">bf16 weights, bf16 KV</td>
+<td style="text-align: right;">4,950</td>
+<td style="text-align: right;"><strong>$1.347</strong></td>
+<td style="text-align: right;">$3.37</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>FP8 weights, FP8 KV</strong></td>
+<td style="text-align: right;"><strong>9,900</strong></td>
+<td style="text-align: right;"><strong>$0.673</strong></td>
+<td style="text-align: right;">$1.68</td>
+</tr>
+<tr>
+<td style="text-align: left;">FP8 + 1.5× batch (freed capacity)</td>
+<td style="text-align: right;">~12,000</td>
+<td style="text-align: right;">$0.556</td>
+<td style="text-align: right;">$1.39</td>
+</tr>
+</tbody>
+</table>
+<div class="admonition tip">
+<p class="admonition-title">A sanity check that validates the whole model</p>
+<p>Public API pricing for 70B-class open models sits around <strong>$0.60–0.90 per 1M output tokens.</strong>
+The bf16 configuration predicts $1.35 at 100% utilization — impossible to reconcile with the
+market. The FP8 configuration predicts $0.67, which lands squarely in the published range.
+<strong>The market price implies FP8 and high utilization</strong>, and being able to derive that from first
+principles — rather than looking it up — is exactly the kind of reasoning this whole note series
+is for.</p>
+</div>
+<h3 id="23-input-tokens-cost-far-less-than-output-tokens">2.3 Input Tokens Cost Far Less Than Output Tokens<a class="headerlink" href="#23-input-tokens-cost-far-less-than-output-tokens" title="Permanent link">&para;</a></h3>
+<p>Prefill is compute-bound and processes thousands of tokens per weight read; decode is memory-bound
+and processes one per sequence. The cost asymmetry is direct:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: right;">Prefill (input)</th>
+<th style="text-align: right;">Decode (output)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">70B on 8×H100 at 50% MFU</td>
+<td style="text-align: right;">28,000 input tok/s</td>
+<td style="text-align: right;">4,950 output tok/s</td>
+</tr>
+<tr>
+<td style="text-align: left;">Cost per 1M tokens at <span class="arithmatex">\(U = 1\)</span></td>
+<td style="text-align: right;"><strong>$0.238</strong></td>
+<td style="text-align: right;"><strong>$1.347</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">Ratio</td>
+<td style="text-align: right;">1×</td>
+<td style="text-align: right;"><strong>5.6×</strong></td>
+</tr>
+</tbody>
+</table>
+<p>Published APIs typically charge 2–4× more for output than input, so the model slightly overstates
+the gap — the difference is that providers batch prefill extremely well and that pricing reflects
+market position as well as cost. But <strong>the direction and order of magnitude are right, and they are
+derivable</strong>: output tokens are expensive because decode wastes the chip, exactly as
+<a href="../01_prefill_vs_decode/">Note 1</a> says.</p>
+<p>The corollary matters for product decisions: <strong>a long prompt is cheap; a long answer is not.</strong> RAG
+that stuffs 30K tokens of context into the prompt is far cheaper than it looks, and a
+chain-of-thought that generates 3,000 reasoning tokens is far more expensive.</p>
+<h3 id="24-long-context-costs-linearly">2.4 Long Context Costs Linearly<a class="headerlink" href="#24-long-context-costs-linearly" title="Permanent link">&para;</a></h3>
+<p>At the KV ceiling, <span class="arithmatex">\(B \propto 1/S\)</span> while step time is constant (the KV budget is fully consumed
+either way), so throughput <span class="arithmatex">\(\propto 1/S\)</span> and <strong>cost per output token is linear in context length</strong>:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Context</th>
+<th style="text-align: right;"><span class="arithmatex">\(B_{\max}\)</span> (8B, 1×H100)</th>
+<th style="text-align: right;">tok/s</th>
+<th style="text-align: right;">Cost per 1M output tokens (<span class="arithmatex">\(U = 1\)</span>)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">2,048</td>
+<td style="text-align: right;">202</td>
+<td style="text-align: right;">6,720</td>
+<td style="text-align: right;"><strong>$0.124</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">8,192</td>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">1,663</td>
+<td style="text-align: right;">$0.501</td>
+</tr>
+<tr>
+<td style="text-align: right;">32,768</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">399</td>
+<td style="text-align: right;">$2.09</td>
+</tr>
+<tr>
+<td style="text-align: right;">131,072</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;"><strong>$8.33</strong></td>
+</tr>
+</tbody>
+</table>
+<p>A 64× longer context costs 64× more per output token. This is the arithmetic behind long-context
+pricing tiers, and it is worth being able to produce, because it reframes "should we support 128K
+context?" as a unit-economics question rather than a capability one.</p>
+<hr />
+<h2 id="part-3-utilization-dominates">Part 3: Utilization Dominates<a class="headerlink" href="#part-3-utilization-dominates" title="Permanent link">&para;</a></h2>
+<h3 id="31-why-u-is-usually-low">3.1 Why <span class="arithmatex">\(U\)</span> Is Usually Low<a class="headerlink" href="#31-why-u-is-usually-low" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Cause</th>
+<th style="text-align: left;">Typical effect on <span class="arithmatex">\(U\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Diurnal traffic (3–5× peak-to-trough) provisioned for peak</td>
+<td style="text-align: left;">0.3 – 0.5</td>
+</tr>
+<tr>
+<td style="text-align: left;">Headroom reserved for failover and traffic spikes</td>
+<td style="text-align: left;">×0.8</td>
+</tr>
+<tr>
+<td style="text-align: left;">Cold-start latency preventing tight autoscaling</td>
+<td style="text-align: left;">×0.8 – 0.9</td>
+</tr>
+<tr>
+<td style="text-align: left;">Fragmentation: many models, each under-loaded</td>
+<td style="text-align: left;">0.1 – 0.4</td>
+</tr>
+<tr>
+<td style="text-align: left;">Reserved capacity for a customer that is not using it</td>
+<td style="text-align: left;">arbitrarily bad</td>
+</tr>
+</tbody>
+</table>
+<p>A fleet at <span class="arithmatex">\(U = 0.3\)</span> is common and is a <strong>3.3× cost multiplier</strong> — larger than FP8, larger than
+speculative decoding, larger than any kernel-level improvement in these notes, and typically
+achievable without touching the engine at all.</p>
+<h3 id="32-the-levers-ranked-by-magnitude">3.2 The Levers, Ranked by Magnitude<a class="headerlink" href="#32-the-levers-ranked-by-magnitude" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Rank</th>
+<th style="text-align: left;">Lever</th>
+<th style="text-align: right;">Magnitude</th>
+<th style="text-align: left;">Cost / risk</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: left;"><strong>Right-size the model</strong> — does the task need 70B?</td>
+<td style="text-align: right;"><strong>2–10×</strong></td>
+<td style="text-align: left;">Quality; evaluation effort</td>
+</tr>
+<tr>
+<td style="text-align: right;">2</td>
+<td style="text-align: left;"><strong>Raise fleet utilization</strong> — consolidate, autoscale, multiplex, backfill with batch work</td>
+<td style="text-align: right;"><strong>1.5–4×</strong></td>
+<td style="text-align: left;">Scheduling complexity, cold starts</td>
+</tr>
+<tr>
+<td style="text-align: right;">3</td>
+<td style="text-align: left;"><strong>FP8 W8A8 + FP8 KV</strong></td>
+<td style="text-align: right;">1.5–2×</td>
+<td style="text-align: left;">Small accuracy loss; evaluation required</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td style="text-align: left;"><strong>Minimize TP</strong> to what actually fits and meets SLO</td>
+<td style="text-align: right;">1.5–2×</td>
+<td style="text-align: left;">ITL rises; re-verify SLO</td>
+</tr>
+<tr>
+<td style="text-align: right;">5</td>
+<td style="text-align: left;"><strong>Prefix caching</strong> on shared-prefix traffic</td>
+<td style="text-align: right;">up to <span class="arithmatex">\(1/(1 - f_{\text{shared}})\)</span> on prefill</td>
+<td style="text-align: left;">Tenant isolation</td>
+</tr>
+<tr>
+<td style="text-align: right;">6</td>
+<td style="text-align: left;">Reduce served context length / cap <code>max_model_len</code></td>
+<td style="text-align: right;">linear in <span class="arithmatex">\(S\)</span></td>
+<td style="text-align: left;">Capability</td>
+</tr>
+<tr>
+<td style="text-align: right;">7</td>
+<td style="text-align: left;">Committed-use or spot capacity</td>
+<td style="text-align: right;">1.3–3× on <span class="arithmatex">\(p\)</span></td>
+<td style="text-align: left;">Commitment risk; preemption handling</td>
+</tr>
+<tr>
+<td style="text-align: right;">8</td>
+<td style="text-align: left;">Disaggregation at scale</td>
+<td style="text-align: right;">1.2–1.5×</td>
+<td style="text-align: left;">Two fleets, routing, version coupling</td>
+</tr>
+<tr>
+<td style="text-align: right;">9</td>
+<td style="text-align: left;">Speculative decoding</td>
+<td style="text-align: right;">1.0–2× at low batch, ~1 at high</td>
+<td style="text-align: left;">Regime-dependent (<a href="../08_speculative_decoding/">Note 8</a>)</td>
+</tr>
+<tr>
+<td style="text-align: right;">10</td>
+<td style="text-align: left;">Kernel and scheduler tuning</td>
+<td style="text-align: right;">1.05–1.3×</td>
+<td style="text-align: left;">Engineering time</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The ordering is the deliverable.</strong> When handed "reduce serving cost by 40%," the correct first
+moves are model choice and fleet utilization, and the engine tuning that feels like the real work is
+at the bottom. Saying that out loud, in that order, is a stronger answer than any individual
+technique.</p>
+<h3 id="33-the-interaction-nobody-mentions">3.3 The Interaction Nobody Mentions<a class="headerlink" href="#33-the-interaction-nobody-mentions" title="Permanent link">&para;</a></h3>
+<p>Confidential computing, cold starts and utilization form a loop that is worth tracing because it is
+non-obvious and it comes from my own domain:</p>
+<pre class="mermaid"><code>flowchart LR
+    CC["Confidential computing&lt;br&gt;slows weight loading&lt;br&gt;(the one big encrypted transfer)"] --&gt; CS["Cold start&lt;br&gt;rises from ~30 s to minutes"]
+    CS --&gt; AS["Autoscaling becomes&lt;br&gt;less responsive"]
+    AS --&gt; PROV["Provision for peak&lt;br&gt;instead of tracking demand"]
+    PROV --&gt; U["&lt;b&gt;U falls from ~0.6 to ~0.35&lt;/b&gt;"]
+    U --&gt; COST["&lt;b&gt;Cost per token rises ~1.7×&lt;/b&gt;"]
+    COST -.-&gt;|"the real bill for CC is here,&lt;br&gt;not in the crypto"| CC</code></pre>
+<p>The steady-state performance cost of confidential computing is unmeasurable
+(<a href="../09_confidential_computing/">Note 9</a>), but its <em>cost</em> impact can be substantial and arrives
+entirely through elasticity. That reframing — the overhead shows up in the utilization term, not the
+throughput term — is the kind of second-order reasoning that is hard to fake and easy to demonstrate.</p>
+<hr />
+<h2 id="part-4-choosing-an-accelerator">Part 4: Choosing an Accelerator<a class="headerlink" href="#part-4-choosing-an-accelerator" title="Permanent link">&para;</a></h2>
+<p>The right metric depends on which phase dominates, and it is almost never $/FLOP for a chat-shaped
+workload:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">GPU</th>
+<th style="text-align: right;">$/hr*</th>
+<th style="text-align: right;">bf16 TFLOP/s</th>
+<th style="text-align: right;">TB/s</th>
+<th style="text-align: right;">GB</th>
+<th style="text-align: right;">$/PFLOP·hr</th>
+<th style="text-align: right;"><strong>$ per TB/s·hr</strong></th>
+<th style="text-align: right;">$/GB·hr</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">A100 80GB</td>
+<td style="text-align: right;">2.00</td>
+<td style="text-align: right;">312</td>
+<td style="text-align: right;">2.04</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">6.41</td>
+<td style="text-align: right;">0.98</td>
+<td style="text-align: right;"><strong>0.025</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">L40S</td>
+<td style="text-align: right;">1.20</td>
+<td style="text-align: right;">362</td>
+<td style="text-align: right;">0.864</td>
+<td style="text-align: right;">48</td>
+<td style="text-align: right;">3.31</td>
+<td style="text-align: right;"><strong>1.39</strong> ✗</td>
+<td style="text-align: right;">0.025</td>
+</tr>
+<tr>
+<td style="text-align: left;">H100 80GB</td>
+<td style="text-align: right;">3.00</td>
+<td style="text-align: right;">989</td>
+<td style="text-align: right;">3.35</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;"><strong>3.03</strong></td>
+<td style="text-align: right;">0.90</td>
+<td style="text-align: right;">0.038</td>
+</tr>
+<tr>
+<td style="text-align: left;">H200 141GB</td>
+<td style="text-align: right;">4.00</td>
+<td style="text-align: right;">989</td>
+<td style="text-align: right;">4.8</td>
+<td style="text-align: right;">141</td>
+<td style="text-align: right;">4.04</td>
+<td style="text-align: right;"><strong>0.83</strong> ✓</td>
+<td style="text-align: right;">0.028</td>
+</tr>
+</tbody>
+</table>
+<p>* Illustrative mid-range rates; substitute yours.</p>
+<ul>
+<li><strong>Decode-dominated fleet</strong> → minimize <strong>$ per TB/s</strong> (step time) and <strong>$/GB</strong> (concurrency).
+  H200 wins on both against H100 despite costing more, because it has 43% more bandwidth and 76%
+  more memory at identical FLOPs.</li>
+<li><strong>Prefill-dominated fleet</strong> → minimize <strong>$/PFLOP</strong>. H100 wins; H200's extra bandwidth is wasted.</li>
+<li><strong>L40S is the trap.</strong> It looks cheap and has respectable FLOPs, but its 0.864 TB/s makes it the
+  worst $ per TB/s in the table — 55% worse than H200. For decode it is a poor deal at any price,
+  which is precisely the mistake that comparing on $/FLOP produces.</li>
+</ul>
+<p><strong>"For decode, the hardware metric is dollars per unit of bandwidth, not dollars per FLOP" is the
+single most transferable sentence in this note</strong>, and it falls straight out of
+<a href="../01_prefill_vs_decode/">Note 1</a>.</p>
+<hr />
+<h2 id="part-5-the-reduce-serving-cost-playbook">Part 5: The "Reduce Serving Cost" Playbook<a class="headerlink" href="#part-5-the-reduce-serving-cost-playbook" title="Permanent link">&para;</a></h2>
+<pre class="mermaid"><code>flowchart TD
+    A["Mandate: reduce cost/token"] --&gt; B["&lt;b&gt;1. Measure U and the traffic shape.&lt;/b&gt;&lt;br&gt;input:output ratio · context distribution · diurnal pattern"]
+    B --&gt; C{"U &amp;lt; 0.6?"}
+    C --&gt;|yes| C1["&lt;b&gt;Fix utilization first.&lt;/b&gt;&lt;br&gt;consolidate models · autoscale ·&lt;br&gt;backfill troughs with batch work&lt;br&gt;&lt;i&gt;1.5–4×&lt;/i&gt;"]
+    C --&gt;|no| D{"Smaller model&lt;br&gt;meets the quality bar?"}
+    D --&gt;|yes| D1["&lt;b&gt;Right-size.&lt;/b&gt; &lt;i&gt;2–10×&lt;/i&gt;&lt;br&gt;the largest single lever"]
+    D --&gt;|no| E{"FP8 enabled?"}
+    E --&gt;|no| E1["&lt;b&gt;FP8 W8A8 + FP8 KV.&lt;/b&gt; &lt;i&gt;1.5–2×&lt;/i&gt;"]
+    E --&gt;|yes| F{"TP minimal for&lt;br&gt;fit + SLO?"}
+    F --&gt;|no| F1["&lt;b&gt;Reduce TP.&lt;/b&gt; &lt;i&gt;1.5–2×&lt;/i&gt;"]
+    F --&gt;|yes| G{"Shared prefixes&lt;br&gt;in the traffic?"}
+    G --&gt;|yes| G1["&lt;b&gt;Prefix caching + prefix-aware routing&lt;/b&gt;"]
+    G --&gt;|no| H["Now tune the engine.&lt;br&gt;&lt;i&gt;1.05–1.3× — the smallest term&lt;/i&gt;"]</code></pre>
+<h3 id="the-metrics-to-report">The Metrics to Report<a class="headerlink" href="#the-metrics-to-report" title="Permanent link">&para;</a></h3>
+<p>Cost per token alone hides too much. Report:</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Metric</th>
+<th style="text-align: left;">Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Cost per 1M input / output tokens, separately</strong></td>
+<td style="text-align: left;">They differ ~5× and are driven by different phases</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Cost per request</strong> at the traffic's actual length distribution</td>
+<td style="text-align: left;">The number the business actually pays</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Cost per SLO-meeting request (goodput)</strong></td>
+<td style="text-align: left;">Throughput bought by breaching latency is not free</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Fleet utilization <span class="arithmatex">\(U\)</span></strong></td>
+<td style="text-align: left;">The dominant term; must be visible or it will not be managed</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Cost per replica-hour vs cost per token</strong></td>
+<td style="text-align: left;">Separates procurement wins from engineering wins</td>
+</tr>
+</tbody>
+</table>
+<p>The goodput row deserves emphasis: <strong>it is always possible to make cost per token look better by
+raising batch size until latency breaches the SLO.</strong> Reporting cost per SLO-meeting request instead
+makes that trade honest, and it is the metric that keeps the whole optimization exercise pointed at
+something real.</p>
+<div class="admonition quote">
+<p class="admonition-title">Say this out loud</p>
+<p>Cost per million tokens is GPU-hourly rate times GPUs per replica, divided by tokens per second
+times utilization — and utilization has the widest range of the four terms, so a well-tuned
+server at 25% busy costs more per token than a mediocre one at 90%. For a 70B on 8×H100 at
+$3/GPU-hour, bf16 gives about $1.35 per million output tokens at full utilization, and FP8
+weights plus FP8 KV roughly halves that to $0.67 — which is exactly where public API pricing for
+70B-class models sits, so the market price implies FP8 and high utilization. Output tokens cost
+about five times input tokens because prefill is compute-bound and amortizes the weight read
+across thousands of tokens while decode does not, and cost scales linearly with context length
+because concurrency scales as one over context. So when the mandate is to reduce cost, the levers
+in order are model right-sizing, fleet utilization, FP8, and minimizing tensor parallelism —
+kernel tuning is the smallest term, not the first move.</p>
+</div>
+<hr />
+<h2 id="common-follow-up-questions">Common Follow-Up Questions<a class="headerlink" href="#common-follow-up-questions" title="Permanent link">&para;</a></h2>
+<p><strong>1. Derive cost per million tokens for a 70B on 8×H100.</strong>
+Eight GPUs at $3/hour is $24/hour. Per GPU per decode step at batch 128 and 8K context: 17.65 GB
+of weights plus 42.9 GB of KV, 60.6 GB total, divided by 2.345 TB/s effective gives 25.8 ms, so
+128/25.8 ms ≈ 4,950 output tok/s. At full utilization that is <span class="arithmatex">\((24 \times 10^6) / (3600 \times 4950)
+= 1.35\)</span>, i.e. <strong>$1.35 per million output tokens</strong>. At a realistic 40% utilization it is $3.37. With FP8 weights
+and FP8 KV the bytes roughly halve and the cost falls to about $0.67 at full utilization.</p>
+<p><strong>2. What is the single biggest lever on serving cost?</strong>
+Model choice, then utilization — and neither is an engine setting. Serving a 8B instead of a 70B is
+2–10× if quality allows; raising a fleet from 30% to 80% utilization is 2.7×. Both dwarf FP8 (1.5–2×)
+and anything at the kernel level (1.05–1.3×). The most common failure in cost work is starting at the
+bottom of that list because it is the most technically interesting part.</p>
+<p><strong>3. Why do providers charge more for output tokens than input tokens?</strong>
+Because they cost more to produce, by roughly the ratio the roofline predicts. An input token is
+processed in prefill alongside thousands of others sharing one weight read, at ~28,000 tok/s on
+8×H100 for a 70B. An output token requires its own full pass over the weights, at ~5,000 tok/s. The
+model gives about 5.6×; published pricing is typically 2–4×, the difference being excellent prefill
+batching and market positioning. The product consequence is that long prompts are cheap and long
+generations are not.</p>
+<p><strong>4. Cost per token doubled when we enabled 32K context. Explain.</strong>
+Concurrency is KV budget divided by (KV per token × context), so it scales as <span class="arithmatex">\(1/S\)</span>; step time at
+the ceiling is unchanged because the KV budget is fully consumed either way. Throughput therefore
+scales as <span class="arithmatex">\(1/S\)</span> and cost per token is linear in context. Going 2K → 32K is 16× on paper; a doubling
+suggests only part of the traffic actually used the longer context, which is checkable from the
+prompt-length histogram. The fixes are FP8 KV cache (2× capacity back), routing long requests to a
+separate pool, or pricing long context differently.</p>
+<p><strong>5. Which accelerator for a decode-heavy fleet?</strong>
+Compare on dollars per TB/s and dollars per GB, not dollars per FLOP, because decode is
+bandwidth-bound and capacity-capped. On illustrative rates, H200 beats H100 on both — 43% more
+bandwidth and 76% more memory at identical FLOPs — despite a higher hourly price. L40S is the
+cautionary case: cheap, decent FLOPs, but 0.864 TB/s makes it the worst dollars-per-bandwidth in the
+comparison, so it is a poor decode part at any price. That inversion is exactly what
+$/FLOP comparisons get wrong.</p>
+<p><strong>6. How does confidential computing affect cost per token?</strong>
+Not through the throughput term, which is essentially unaffected because compute happens inside HBM
+where there is no per-access encryption. It affects the <em>utilization</em> term: CC slows weight loading —
+the one large encrypted transfer — which lengthens cold starts, which makes autoscaling less
+responsive, which pushes you toward peak provisioning. A drop from 60% to 35% utilization is a 1.7×
+cost increase, far larger than any measurable steady-state overhead. The mitigations are therefore
+quantizing the weights to shrink the transfer, caching them node-locally, and keeping capacity warm.</p>
+<p><strong>7. Is it ever worth raising batch size past the ITL SLO?</strong>
+Only if the SLO is not real, and that is a question about the product, not the server. Otherwise you
+are buying throughput by producing requests that miss their target, and the honest metric is goodput
+— cost per SLO-meeting request — which does not improve. Reporting only cost per token makes this
+trade invisible, which is why goodput belongs in the metric set. The legitimate version of this move
+is traffic classes: a separate, larger-batch pool for latency-tolerant work such as batch
+summarization, priced accordingly.</p>
+<p><strong>8. You are asked to cut cost 40% in a quarter. What is the plan?</strong>
+First week: measure utilization, the input:output token ratio, and the context distribution — nothing
+else can be prioritized without them. If utilization is under 60%, consolidate and backfill troughs
+with batch work; that alone can reach 40%. In parallel, enable FP8 W8A8 and FP8 KV behind an
+evaluation gate, which is 1.5–2× and low-risk on Hopper. Then check whether TP can drop now that FP8
+halved weight memory — often TP=8 becomes TP=4, which is nearly 2×. Only after those would I look at
+speculative decoding or kernel tuning, and I would say so up front, because sequencing the work
+correctly is most of the value.</p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

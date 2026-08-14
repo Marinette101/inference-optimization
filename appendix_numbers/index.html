@@ -1,0 +1,1529 @@
+
+<!doctype html>
+<html lang="en" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU">
+      
+      
+        <meta name="author" content="linghuanym">
+      
+      
+        <link rel="canonical" href="https://marinette101.github.io/inference-optimization/appendix_numbers/">
+      
+      
+        <link rel="prev" href="../12_hands_on_lab/">
+      
+      
+        <link rel="next" href="../appendix_interview_checklist/">
+      
+      
+        
+          <link rel="alternate" href="./" hreflang="en">
+        
+          <link rel="alternate" href="../zh/appendix_numbers/" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>Appendix A - Numbers You Should Know Cold - LLM Inference Performance & Cost Optimization</title>
+      
+    
+    
+      <link rel="stylesheet" href="../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../stylesheets/custom.css">
+    
+    <script>__md_scope=new URL("..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#appendix-a-numbers-you-should-know-cold" class="md-skip">
+          Skip to content
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="Header">
+    <a href=".." title="LLM Inference Performance &amp; Cost Optimization" class="md-header__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            LLM Inference Performance & Cost Optimization
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              Appendix A - Numbers You Should Know Cold
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="Select language">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="../zh/appendix_numbers/" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="Search" placeholder="Search" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="Search">
+        
+        <button type="reset" class="md-search__icon md-icon" title="Clear" aria-label="Clear" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            Initializing search
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="Navigation" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href=".." title="LLM Inference Performance &amp; Cost Optimization" class="md-nav__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    LLM Inference Performance & Cost Optimization
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/vllm-project/vllm" title="Go to repository" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href=".." class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Problem Statement & Curriculum
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_prefill_vs_decode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 1 - Prefill vs Decode - Two Different Machines
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_batching/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 2 - Batching - The Throughput/Latency Surface
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_kv_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 3 - KV Cache - The Real Capacity Constraint
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../04_diagnostic_playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 4 - The Diagnostic Playbook
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../05_quantization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 5 - Quantization - What Each Kind Actually Buys
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../06_attention_kernels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 6 - Attention Kernels - FlashAttention and Online Softmax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../07_parallelism/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 7 - Parallelism for Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../08_speculative_decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 8 - Speculative Decoding
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../09_confidential_computing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 9 - Confidential Computing Overhead
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../10_disaggregated_serving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 10 - Disaggregated Prefill/Decode Serving
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../11_cost_modeling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 11 - Cost Modeling
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../12_hands_on_lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Note 12 - The Hands-On Lab
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix A - Numbers You Should Know Cold
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix A - Numbers You Should Know Cold
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-the-formula-card" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. The Formula Card
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-hardware" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Hardware
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Models
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Models">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#kv-cache-per-sequence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        KV Cache Per Sequence
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-reference-points-on-one-h100" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Reference Points on One H100
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-rules-of-thumb" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Rules of Thumb
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-unit-conversions-worth-having-automatic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Unit Conversions Worth Having Automatic
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_interview_checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix B - Interview Readiness Checklist
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_reading_list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Appendix C - Primary Source Reading List
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="Table of contents">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      Table of contents
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#1-the-formula-card" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1. The Formula Card
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#2-hardware" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2. Hardware
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#3-models" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3. Models
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="3. Models">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#kv-cache-per-sequence" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        KV Cache Per Sequence
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#4-reference-points-on-one-h100" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        4. Reference Points on One H100
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#5-rules-of-thumb" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        5. Rules of Thumb
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#6-unit-conversions-worth-having-automatic" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        6. Unit Conversions Worth Having Automatic
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="appendix-a-numbers-you-should-know-cold">Appendix A: Numbers You Should Know Cold<a class="headerlink" href="#appendix-a-numbers-you-should-know-cold" title="Permanent link">&para;</a></h1>
+<p>One page. Everything here is either memorizable or derivable in ten seconds, and everything else in
+these notes is built from it.</p>
+<div class="admonition info">
+<p class="admonition-title">Provenance</p>
+<p>Hardware figures are vendor spec-sheet <strong>dense</strong> (non-sparse) peaks. Real kernels reach 60–80% of
+peak bandwidth and 40–70% of peak FLOP/s. Prices are illustrative mid-range rates and move
+quarter to quarter.</p>
+</div>
+<hr />
+<h2 id="1-the-formula-card">1. The Formula Card<a class="headerlink" href="#1-the-formula-card" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Quantity</th>
+<th style="text-align: left;">Formula</th>
+<th style="text-align: left;">Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><strong>Arithmetic intensity</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\(I = 2N/w\)</span></td>
+<td style="text-align: left;"><span class="arithmatex">\(N\)</span> = tokens per forward pass, <span class="arithmatex">\(w\)</span> = bytes/weight. <strong>In bf16, <span class="arithmatex">\(I \approx N\)</span></strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Ridge point</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\(\pi / \beta\)</span></td>
+<td style="text-align: left;">Peak FLOP/s ÷ peak bytes/s</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>KV per token</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\(2 \, n_L \, n_{\text{kv}} \, d_h \, b\)</span></td>
+<td style="text-align: left;">Note the <span class="arithmatex">\(n_{\text{kv}}\)</span>, not <span class="arithmatex">\(n_{\text{heads}}\)</span></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>KV budget</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\(u M_{\text{HBM}} - Pw - R\)</span></td>
+<td style="text-align: left;"><span class="arithmatex">\(u\)</span> = 0.9 default, <span class="arithmatex">\(R\)</span> = 1–3 GB/GPU</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Max concurrency</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\(B_{\max} = \text{budget} / (\text{KV}_{\text{tok}} S)\)</span></td>
+<td style="text-align: left;">Then check <code>max_num_seqs</code> and the ITL SLO</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Decode step floor</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\((Pw + B S \,\text{KV}_{\text{tok}}) / \beta\)</span></td>
+<td style="text-align: left;">Divide by MBU ≈ 0.7 for realism</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>MBU</strong></td>
+<td style="text-align: left;">bytes per step ÷ (step time × <span class="arithmatex">\(\beta\)</span>)</td>
+<td style="text-align: left;">The decode metric. Expect 60–80%</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>KV/weight crossover</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\(B S = Pw / \text{KV}_{\text{tok}}\)</span></td>
+<td style="text-align: left;">Where batching stops being free</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Prefill attention crossover</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\(S \approx P / (n_L d)\)</span></td>
+<td style="text-align: left;">Where TTFT turns quadratic</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Prefill FLOPs</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\(2PS + 2 n_L S^2 d\)</span></td>
+<td style="text-align: left;">Weights + causal attention</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Spec-decode tokens/verify</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\((1 - \alpha^{k+1})/(1-\alpha)\)</span></td>
+<td style="text-align: left;">Ceiling <span class="arithmatex">\(1/(1-\alpha)\)</span></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Pipeline bubble</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\((P-1)/(M+P-1)\)</span></td>
+<td style="text-align: left;"><span class="arithmatex">\(P\)</span> stages, <span class="arithmatex">\(M\)</span> microbatches</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>MoE experts touched</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\(E\left[1 - (1 - k/E)^B\right]\)</span></td>
+<td style="text-align: left;">Batch 1 → <span class="arithmatex">\(k\)</span>; batch 64 → most</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>Cost per 1M tokens</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\(p N_{\text{GPU}} 10^6 / (3600 \cdot \text{tok/s} \cdot U)\)</span></td>
+<td style="text-align: left;"><span class="arithmatex">\(U\)</span> is the dominant term</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>KV-transfer hideability</strong></td>
+<td style="text-align: left;"><span class="arithmatex">\(R = \text{KV}_{\text{tok}} \pi_{\text{eff}} / (2P\beta_{\text{net}})\)</span></td>
+<td style="text-align: left;"><span class="arithmatex">\(&lt; 1\)</span> → hides behind prefill; independent of <span class="arithmatex">\(S\)</span></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="2-hardware">2. Hardware<a class="headerlink" href="#2-hardware" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Accelerator</th>
+<th style="text-align: right;">bf16 TFLOP/s</th>
+<th style="text-align: right;">HBM GB</th>
+<th style="text-align: right;">TB/s</th>
+<th style="text-align: right;"><strong>Ridge</strong></th>
+<th style="text-align: left;">Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">A100 80GB SXM</td>
+<td style="text-align: right;">312</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">2.04</td>
+<td style="text-align: right;"><strong>153</strong></td>
+<td style="text-align: left;">FP8: none</td>
+</tr>
+<tr>
+<td style="text-align: left;">L40S</td>
+<td style="text-align: right;">362</td>
+<td style="text-align: right;">48</td>
+<td style="text-align: right;">0.864</td>
+<td style="text-align: right;"><strong>419</strong></td>
+<td style="text-align: left;">Poor decode economics</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>H100 SXM</strong></td>
+<td style="text-align: right;"><strong>989</strong></td>
+<td style="text-align: right;"><strong>80</strong></td>
+<td style="text-align: right;"><strong>3.35</strong></td>
+<td style="text-align: right;"><strong>295</strong></td>
+<td style="text-align: left;">FP8: 1,979 → ridge 591</td>
+</tr>
+<tr>
+<td style="text-align: left;">H200 SXM</td>
+<td style="text-align: right;">989</td>
+<td style="text-align: right;">141</td>
+<td style="text-align: right;">4.8</td>
+<td style="text-align: right;"><strong>206</strong></td>
+<td style="text-align: left;">Best $/(TB/s) of the Hopper line</td>
+</tr>
+<tr>
+<td style="text-align: left;">B200 (approx)</td>
+<td style="text-align: right;">~2,250</td>
+<td style="text-align: right;">192</td>
+<td style="text-align: right;">8.0</td>
+<td style="text-align: right;">~281</td>
+<td style="text-align: left;">Vendor figures inconsistent; adds FP4</td>
+</tr>
+<tr>
+<td style="text-align: left;">TPU v5e</td>
+<td style="text-align: right;">197</td>
+<td style="text-align: right;">16</td>
+<td style="text-align: right;">0.819</td>
+<td style="text-align: right;"><strong>241</strong></td>
+<td style="text-align: left;"></td>
+</tr>
+<tr>
+<td style="text-align: left;">TPU v5p</td>
+<td style="text-align: right;">459</td>
+<td style="text-align: right;">95</td>
+<td style="text-align: right;">2.765</td>
+<td style="text-align: right;"><strong>166</strong></td>
+<td style="text-align: left;"></td>
+</tr>
+<tr>
+<td style="text-align: left;">TPU v6e</td>
+<td style="text-align: right;">918</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">1.64</td>
+<td style="text-align: right;"><strong>560</strong></td>
+<td style="text-align: left;">Compute-rich, bandwidth-poor</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Interconnect</th>
+<th style="text-align: right;">Bandwidth</th>
+<th style="text-align: right;">Small-message latency</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">NVLink 4 (H100, per GPU)</td>
+<td style="text-align: right;">~450 GB/s</td>
+<td style="text-align: right;">~5–10 µs</td>
+</tr>
+<tr>
+<td style="text-align: left;">PCIe Gen5 x16</td>
+<td style="text-align: right;">~55 GB/s effective</td>
+<td style="text-align: right;">~1–2 µs</td>
+</tr>
+<tr>
+<td style="text-align: left;">400 Gbps IB / RoCE</td>
+<td style="text-align: right;">~50 GB/s</td>
+<td style="text-align: right;">~25–50 µs</td>
+</tr>
+<tr>
+<td style="text-align: left;">100 GbE</td>
+<td style="text-align: right;">~12 GB/s</td>
+<td style="text-align: right;">~50–100 µs</td>
+</tr>
+</tbody>
+</table>
+<p><strong>The number to remember: H100 ridge point ≈ 295 FLOP/byte.</strong> Everything else can be re-derived
+from it.</p>
+<hr />
+<h2 id="3-models">3. Models<a class="headerlink" href="#3-models" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: right;">Llama 3 8B</th>
+<th style="text-align: right;">Llama 3 70B</th>
+<th style="text-align: right;">DeepSeek-V3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Parameters</td>
+<td style="text-align: right;">8.03 B</td>
+<td style="text-align: right;">70.6 B</td>
+<td style="text-align: right;">671 B (37 B active)</td>
+</tr>
+<tr>
+<td style="text-align: left;">Layers</td>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">80</td>
+<td style="text-align: right;">61</td>
+</tr>
+<tr>
+<td style="text-align: left;">Hidden <span class="arithmatex">\(d\)</span></td>
+<td style="text-align: right;">4,096</td>
+<td style="text-align: right;">8,192</td>
+<td style="text-align: right;">7,168</td>
+</tr>
+<tr>
+<td style="text-align: left;">Q heads / KV heads</td>
+<td style="text-align: right;">32 / 8</td>
+<td style="text-align: right;">64 / 8</td>
+<td style="text-align: right;">MLA</td>
+</tr>
+<tr>
+<td style="text-align: left;">Head dim</td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">128</td>
+<td style="text-align: right;">128 (latent 512+64)</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>bf16 weights</strong></td>
+<td style="text-align: right;"><strong>16.1 GB</strong></td>
+<td style="text-align: right;"><strong>141.2 GB</strong></td>
+<td style="text-align: right;">~1.3 TB</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>KV/token bf16</strong></td>
+<td style="text-align: right;"><strong>128 KiB</strong></td>
+<td style="text-align: right;"><strong>320 KiB</strong></td>
+<td style="text-align: right;"><strong>~69 KiB</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">Attention→quadratic at</td>
+<td style="text-align: right;">~61K tokens</td>
+<td style="text-align: right;">~107K tokens</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td style="text-align: left;">KV/weight crossover (<span class="arithmatex">\(BS\)</span>)</td>
+<td style="text-align: right;">122,500</td>
+<td style="text-align: right;">430,000</td>
+<td style="text-align: right;">—</td>
+</tr>
+</tbody>
+</table>
+<h3 id="kv-cache-per-sequence">KV Cache Per Sequence<a class="headerlink" href="#kv-cache-per-sequence" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Context</th>
+<th style="text-align: right;">8B</th>
+<th style="text-align: right;">70B</th>
+<th style="text-align: right;">MLA (V3)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">2,048</td>
+<td style="text-align: right;">256 MiB</td>
+<td style="text-align: right;">640 MiB</td>
+<td style="text-align: right;">137 MiB</td>
+</tr>
+<tr>
+<td style="text-align: right;">8,192</td>
+<td style="text-align: right;"><strong>1.0 GiB</strong></td>
+<td style="text-align: right;"><strong>2.5 GiB</strong></td>
+<td style="text-align: right;">550 MiB</td>
+</tr>
+<tr>
+<td style="text-align: right;">32,768</td>
+<td style="text-align: right;">4.0 GiB</td>
+<td style="text-align: right;">10 GiB</td>
+<td style="text-align: right;">2.2 GiB</td>
+</tr>
+<tr>
+<td style="text-align: right;">131,072</td>
+<td style="text-align: right;">16 GiB</td>
+<td style="text-align: right;"><strong>40 GiB</strong></td>
+<td style="text-align: right;">8.6 GiB</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="4-reference-points-on-one-h100">4. Reference Points on One H100<a class="headerlink" href="#4-reference-points-on-one-h100" title="Permanent link">&para;</a></h2>
+<p><strong>Llama 3 8B, bf16, 80 GB H100, KV budget ≈ 54 GB</strong></p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Quantity</th>
+<th style="text-align: right;">512 ctx</th>
+<th style="text-align: right;">2K ctx</th>
+<th style="text-align: right;">8K ctx</th>
+<th style="text-align: right;">32K ctx</th>
+<th style="text-align: right;">128K ctx</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;"><span class="arithmatex">\(B_{\max}\)</span></td>
+<td style="text-align: right;">811</td>
+<td style="text-align: right;"><strong>202</strong></td>
+<td style="text-align: right;"><strong>50</strong></td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;"><strong>3</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">ITL floor @ B=32 (70% MBU)</td>
+<td style="text-align: right;">7.8 ms</td>
+<td style="text-align: right;"><strong>10.5 ms</strong></td>
+<td style="text-align: right;">21.5 ms</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td style="text-align: left;">Throughput @ ceiling</td>
+<td style="text-align: right;">~18,100*</td>
+<td style="text-align: right;"><strong>~6,720</strong></td>
+<td style="text-align: right;">~1,663</td>
+<td style="text-align: right;">~399</td>
+<td style="text-align: right;">~100</td>
+</tr>
+<tr>
+<td style="text-align: left;">Cost / 1M out tok @ $3/hr, U=1</td>
+<td style="text-align: right;">$0.046*</td>
+<td style="text-align: right;"><strong>$0.124</strong></td>
+<td style="text-align: right;">$0.501</td>
+<td style="text-align: right;">$2.09</td>
+<td style="text-align: right;">$8.33</td>
+</tr>
+</tbody>
+</table>
+<p>* At 512 context the default <code>max_num_seqs = 256</code> binds before the KV ceiling of 811, so the
+throughput and cost figures are quoted at batch 256.</p>
+<p><strong>Decode FLOP utilization on H100</strong> = <span class="arithmatex">\(\min(1, B/295)\)</span>: batch 1 → 0.3%, batch 32 → <strong>11%</strong>,
+batch 128 → 43%, batch 256 → 87%.</p>
+<hr />
+<h2 id="5-rules-of-thumb">5. Rules of Thumb<a class="headerlink" href="#5-rules-of-thumb" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Rule</th>
+<th style="text-align: left;">Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Realistic MBU (decode)</td>
+<td style="text-align: left;"><strong>60–80%</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">Realistic MFU (prefill)</td>
+<td style="text-align: left;">40–70%</td>
+</tr>
+<tr>
+<td style="text-align: left;">Below-which-something-is-wrong MBU</td>
+<td style="text-align: left;">&lt; 50%</td>
+</tr>
+<tr>
+<td style="text-align: left;">vLLM block size</td>
+<td style="text-align: left;">16 tokens</td>
+</tr>
+<tr>
+<td style="text-align: left;">Default <code>gpu_memory_utilization</code></td>
+<td style="text-align: left;">0.90</td>
+</tr>
+<tr>
+<td style="text-align: left;">Minimum sane prefill chunk</td>
+<td style="text-align: left;"><strong>~512 tokens</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">Reserve <span class="arithmatex">\(R\)</span> per GPU</td>
+<td style="text-align: left;">1–3 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">Chat request: fraction of wall clock in decode</td>
+<td style="text-align: left;">~99%</td>
+</tr>
+<tr>
+<td style="text-align: left;">GQA-8 vs MHA KV saving</td>
+<td style="text-align: left;"><strong>8×</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">MLA vs MHA KV saving</td>
+<td style="text-align: left;">~57×</td>
+</tr>
+<tr>
+<td style="text-align: left;">FP8 KV concurrency gain</td>
+<td style="text-align: left;"><strong>2×</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">TP all-reduces per decode step</td>
+<td style="text-align: left;"><span class="arithmatex">\(2 \times n_{\text{layers}}\)</span></td>
+</tr>
+<tr>
+<td style="text-align: left;">TP collective cost, 70B on 8×H100</td>
+<td style="text-align: left;">0.8–1.6 ms/step (latency-bound)</td>
+</tr>
+<tr>
+<td style="text-align: left;">Output tokens cost vs input tokens</td>
+<td style="text-align: left;">~5×</td>
+</tr>
+<tr>
+<td style="text-align: left;">Cost multiplier from <span class="arithmatex">\(U = 0.3\)</span></td>
+<td style="text-align: left;">3.3×</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="6-unit-conversions-worth-having-automatic">6. Unit Conversions Worth Having Automatic<a class="headerlink" href="#6-unit-conversions-worth-having-automatic" title="Permanent link">&para;</a></h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: left;"></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">1 GB ÷ 3.35 TB/s</td>
+<td style="text-align: left;"><strong>0.30 ms</strong> (H100 weight-read rate of thumb)</td>
+</tr>
+<tr>
+<td style="text-align: left;">16 GB (8B bf16) ÷ 3.35 TB/s</td>
+<td style="text-align: left;"><strong>4.8 ms</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">1 TFLOP ÷ 989 TFLOP/s</td>
+<td style="text-align: left;">1.0 µs</td>
+</tr>
+<tr>
+<td style="text-align: left;">1 B params, bf16</td>
+<td style="text-align: left;">2 GB</td>
+</tr>
+<tr>
+<td style="text-align: left;">1 B params, one decode token</td>
+<td style="text-align: left;">2 GFLOP</td>
+</tr>
+<tr>
+<td style="text-align: left;">128 KiB/token × 8,192 tokens</td>
+<td style="text-align: left;">1 GiB</td>
+</tr>
+<tr>
+<td style="text-align: left;">$\ln(65504) $ (fp16 overflow)</td>
+<td style="text-align: left;"><strong>11.09</strong> — why softmax subtracts the max</td>
+</tr>
+</tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  Back to top
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+    
+    
+      <script src="../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>

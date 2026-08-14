@@ -1,0 +1,1749 @@
+
+<!doctype html>
+<html lang="zh" class="no-js">
+  <head>
+    
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
+      
+        <meta name="description" content="A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU">
+      
+      
+        <meta name="author" content="linghuanym">
+      
+      
+        <link rel="canonical" href="https://marinette101.github.io/inference-optimization/zh/07_parallelism/">
+      
+      
+        <link rel="prev" href="../06_attention_kernels/">
+      
+      
+        <link rel="next" href="../08_speculative_decoding/">
+      
+      
+        
+          <link rel="alternate" href="../../07_parallelism/" hreflang="en">
+        
+          <link rel="alternate" href="./" hreflang="zh">
+        
+      
+      
+      <link rel="icon" href="../../assets/images/favicon.png">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+    
+    
+      
+        <title>笔记 7 - 面向服务的并行策略 - LLM Inference Performance & Cost Optimization</title>
+      
+    
+    
+      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      
+        
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+      
+      
+
+
+    
+    
+      
+    
+    
+      
+        
+        
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Roboto:300,300i,400,400i,700,700i%7CRoboto+Mono:400,400i,700,700i&display=fallback">
+        <style>:root{--md-text-font:"Roboto";--md-code-font:"Roboto Mono"}</style>
+      
+    
+    
+      <link rel="stylesheet" href="../../stylesheets/custom.css">
+    
+    <script>__md_scope=new URL("../..",location),__md_hash=e=>[...e].reduce(((e,_)=>(e<<5)-e+_.charCodeAt(0)),0),__md_get=(e,_=localStorage,t=__md_scope)=>JSON.parse(_.getItem(t.pathname+"."+e)),__md_set=(e,_,t=localStorage,a=__md_scope)=>{try{t.setItem(a.pathname+"."+e,JSON.stringify(_))}catch(e){}}</script>
+    
+      
+
+    
+    
+  </head>
+  
+  
+    
+    
+      
+    
+    
+    
+    
+    <body dir="ltr" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue">
+  
+    
+    <input class="md-toggle" data-md-toggle="drawer" type="checkbox" id="__drawer" autocomplete="off">
+    <input class="md-toggle" data-md-toggle="search" type="checkbox" id="__search" autocomplete="off">
+    <label class="md-overlay" for="__drawer"></label>
+    <div data-md-component="skip">
+      
+        
+        <a href="#7" class="md-skip">
+          跳转至
+        </a>
+      
+    </div>
+    <div data-md-component="announce">
+      
+    </div>
+    
+    
+      
+
+  
+
+<header class="md-header md-header--shadow" data-md-component="header">
+  <nav class="md-header__inner md-grid" aria-label="页眉">
+    <a href="../" title="LLM Inference Performance &amp; Cost Optimization" class="md-header__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    <label class="md-header__button md-icon" for="__drawer">
+      
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+    </label>
+    <div class="md-header__title" data-md-component="header-title">
+      <div class="md-header__ellipsis">
+        <div class="md-header__topic">
+          <span class="md-ellipsis">
+            LLM Inference Performance & Cost Optimization
+          </span>
+        </div>
+        <div class="md-header__topic" data-md-component="header-topic">
+          <span class="md-ellipsis">
+            
+              笔记 7 - 面向服务的并行策略
+            
+          </span>
+        </div>
+      </div>
+    </div>
+    
+      
+        <form class="md-header__option" data-md-component="palette">
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: light)" data-md-color-scheme="default" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to dark mode"  type="radio" name="__palette" id="__palette_0">
+    
+      <label class="md-header__button md-icon" title="Switch to dark mode" for="__palette_1" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a4 4 0 0 0-4 4 4 4 0 0 0 4 4 4 4 0 0 0 4-4 4 4 0 0 0-4-4m0 10a6 6 0 0 1-6-6 6 6 0 0 1 6-6 6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+    
+    
+    
+    <input class="md-option" data-md-color-media="(prefers-color-scheme: dark)" data-md-color-scheme="slate" data-md-color-primary="deep-orange" data-md-color-accent="blue"  aria-label="Switch to light mode"  type="radio" name="__palette" id="__palette_1">
+    
+      <label class="md-header__button md-icon" title="Switch to light mode" for="__palette_0" hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 18c-.89 0-1.74-.2-2.5-.55C11.56 16.5 13 14.42 13 12s-1.44-4.5-3.5-5.45C10.26 6.2 11.11 6 12 6a6 6 0 0 1 6 6 6 6 0 0 1-6 6m8-9.31V4h-4.69L12 .69 8.69 4H4v4.69L.69 12 4 15.31V20h4.69L12 23.31 15.31 20H20v-4.69L23.31 12z"/></svg>
+      </label>
+    
+  
+</form>
+      
+    
+    
+      <script>var palette=__md_get("__palette");if(palette&&palette.color){if("(prefers-color-scheme)"===palette.color.media){var media=matchMedia("(prefers-color-scheme: light)"),input=document.querySelector(media.matches?"[data-md-color-media='(prefers-color-scheme: light)']":"[data-md-color-media='(prefers-color-scheme: dark)']");palette.color.media=input.getAttribute("data-md-color-media"),palette.color.scheme=input.getAttribute("data-md-color-scheme"),palette.color.primary=input.getAttribute("data-md-color-primary"),palette.color.accent=input.getAttribute("data-md-color-accent")}for(var[key,value]of Object.entries(palette.color))document.body.setAttribute("data-md-color-"+key,value)}</script>
+    
+    
+      <div class="md-header__option">
+  <div class="md-select">
+    
+    <button class="md-header__button md-icon" aria-label="选择当前语言">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="m12.87 15.07-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2zm-2.62 7 1.62-4.33L19.12 17z"/></svg>
+    </button>
+    <div class="md-select__inner">
+      <ul class="md-select__list">
+        
+          <li class="md-select__item">
+            <a href="../../07_parallelism/" hreflang="en" class="md-select__link">
+              English
+            </a>
+          </li>
+        
+          <li class="md-select__item">
+            <a href="./" hreflang="zh" class="md-select__link">
+              简体中文
+            </a>
+          </li>
+        
+      </ul>
+    </div>
+  </div>
+</div>
+    
+    
+      
+      
+        <label class="md-header__button md-icon" for="__search">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        </label>
+        <div class="md-search" data-md-component="search" role="dialog">
+  <label class="md-search__overlay" for="__search"></label>
+  <div class="md-search__inner" role="search">
+    <form class="md-search__form" name="search">
+      <input type="text" class="md-search__input" name="query" aria-label="搜索" placeholder="搜索" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" data-md-component="search-query" required>
+      <label class="md-search__icon md-icon" for="__search">
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9.5 3A6.5 6.5 0 0 1 16 9.5c0 1.61-.59 3.09-1.56 4.23l.27.27h.79l5 5-1.5 1.5-5-5v-.79l-.27-.27A6.52 6.52 0 0 1 9.5 16 6.5 6.5 0 0 1 3 9.5 6.5 6.5 0 0 1 9.5 3m0 2C7 5 5 7 5 9.5S7 14 9.5 14 14 12 14 9.5 12 5 9.5 5"/></svg>
+        
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
+      </label>
+      <nav class="md-search__options" aria-label="查找">
+        
+        <button type="reset" class="md-search__icon md-icon" title="清空当前内容" aria-label="清空当前内容" tabindex="-1">
+          
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </nav>
+      
+        <div class="md-search__suggest" data-md-component="search-suggest"></div>
+      
+    </form>
+    <div class="md-search__output">
+      <div class="md-search__scrollwrap" tabindex="0" data-md-scrollfix>
+        <div class="md-search-result" data-md-component="search-result">
+          <div class="md-search-result__meta">
+            正在初始化搜索引擎
+          </div>
+          <ol class="md-search-result__list" role="presentation"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+      
+    
+    
+      <div class="md-header__source">
+        <a href="https://github.com/vllm-project/vllm" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+      </div>
+    
+  </nav>
+  
+</header>
+    
+    <div class="md-container" data-md-component="container">
+      
+      
+        
+          
+        
+      
+      <main class="md-main" data-md-component="main">
+        <div class="md-main__inner md-grid">
+          
+            
+              
+              <div class="md-sidebar md-sidebar--primary" data-md-component="sidebar" data-md-type="navigation" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+
+
+<nav class="md-nav md-nav--primary" aria-label="导航栏" data-md-level="0">
+  <label class="md-nav__title" for="__drawer">
+    <a href="../" title="LLM Inference Performance &amp; Cost Optimization" class="md-nav__button md-logo" aria-label="LLM Inference Performance & Cost Optimization" data-md-component="logo">
+      
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 8a3 3 0 0 0 3-3 3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3m0 3.54C9.64 9.35 6.5 8 3 8v11c3.5 0 6.64 1.35 9 3.54 2.36-2.19 5.5-3.54 9-3.54V8c-3.5 0-6.64 1.35-9 3.54"/></svg>
+
+    </a>
+    LLM Inference Performance & Cost Optimization
+  </label>
+  
+    <div class="md-nav__source">
+      <a href="https://github.com/vllm-project/vllm" title="前往仓库" class="md-source" data-md-component="source">
+  <div class="md-source__icon md-icon">
+    
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 7.1.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2025 Fonticons, Inc.--><path d="M439.6 236.1 244 40.5c-5.4-5.5-12.8-8.5-20.4-8.5s-15 3-20.4 8.4L162.5 81l51.5 51.5c27.1-9.1 52.7 16.8 43.4 43.7l49.7 49.7c34.2-11.8 61.2 31 35.5 56.7-26.5 26.5-70.2-2.9-56-37.3L240.3 199v121.9c25.3 12.5 22.3 41.8 9.1 55-6.4 6.4-15.2 10.1-24.3 10.1s-17.8-3.6-24.3-10.1c-17.6-17.6-11.1-46.9 11.2-56v-123c-20.8-8.5-24.6-30.7-18.6-45L142.6 101 8.5 235.1C3 240.6 0 247.9 0 255.5s3 15 8.5 20.4l195.6 195.7c5.4 5.4 12.7 8.4 20.4 8.4s15-3 20.4-8.4l194.7-194.7c5.4-5.4 8.4-12.8 8.4-20.4s-3-15-8.4-20.4"/></svg>
+  </div>
+  <div class="md-source__repository">
+    vllm-project/vllm
+  </div>
+</a>
+    </div>
+  
+  <ul class="md-nav__list" data-md-scrollfix>
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    问题陈述与课程大纲
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../01_prefill_vs_decode/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 1 - Prefill 与 Decode：两台不同的机器
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../02_batching/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 2 - 批处理：吞吐/延迟曲面
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../03_kv_cache/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 3 - KV Cache：真正的容量约束
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../04_diagnostic_playbook/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 4 - 诊断手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../05_quantization/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 5 - 量化：每一种到底买到了什么
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../06_attention_kernels/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 6 - 注意力内核：FlashAttention 与在线 Softmax
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+    
+  
+  
+  
+    <li class="md-nav__item md-nav__item--active">
+      
+      <input class="md-nav__toggle md-toggle" type="checkbox" id="__toc">
+      
+      
+        
+      
+      
+        <label class="md-nav__link md-nav__link--active" for="__toc">
+          
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 7 - 面向服务的并行策略
+  
+
+    
+  </span>
+  
+  
+
+          <span class="md-nav__icon md-icon"></span>
+        </label>
+      
+      <a href="./" class="md-nav__link md-nav__link--active">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 7 - 面向服务的并行策略
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+      
+        
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第一部分：张量并行
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第一部分：张量并行">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 切分模式
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 算出通信代价
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#13-llama-3-70b-tp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.3 Llama 3 70B 的 TP 扩展
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.4 为什么这条网络边界如此陡峭
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二部分：流水线并行
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第二部分：流水线并行">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 机制，以及它截然不同的通信画像
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-pp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 PP 的代价：它不降低延迟
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 标准拓扑
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第三部分：专家并行
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第三部分：专家并行">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-moe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 MoE 为什么改变了这套算计
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-all-to-all" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 代价：All-to-All 与负载不均
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 数据并行注意力
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第四部分：怎么选配置
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第四部分：怎么选配置">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        这些东西在哪
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常见追问
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+      
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../08_speculative_decoding/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 8 - 投机解码
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../09_confidential_computing/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 9 - 机密计算的开销落在哪里
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../10_disaggregated_serving/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 10 - Prefill/Decode 分离式服务
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../11_cost_modeling/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 11 - 成本建模
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../12_hands_on_lab/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    笔记 12 - 动手实验手册
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_numbers/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 A - 必须背下来的数字
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_interview_checklist/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 B - 面试就绪自查清单
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../appendix_reading_list/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    附录 C - 一手资料阅读清单
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
+  </ul>
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+            
+              
+              <div class="md-sidebar md-sidebar--secondary" data-md-component="sidebar" data-md-type="toc" >
+                <div class="md-sidebar__scrollwrap">
+                  <div class="md-sidebar__inner">
+                    
+
+<nav class="md-nav md-nav--secondary" aria-label="目录">
+  
+  
+  
+    
+  
+  
+    <label class="md-nav__title" for="__toc">
+      <span class="md-nav__icon md-icon"></span>
+      目录
+    </label>
+    <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
+      
+        <li class="md-nav__item">
+  <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第一部分：张量并行
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第一部分：张量并行">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#11" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.1 切分模式
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#12" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.2 算出通信代价
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#13-llama-3-70b-tp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.3 Llama 3 70B 的 TP 扩展
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#14" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        1.4 为什么这条网络边界如此陡峭
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第二部分：流水线并行
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第二部分：流水线并行">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#21" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.1 机制，以及它截然不同的通信画像
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#22-pp" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.2 PP 的代价：它不降低延迟
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#23" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        2.3 标准拓扑
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_3" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第三部分：专家并行
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第三部分：专家并行">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#31-moe" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.1 MoE 为什么改变了这套算计
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#32-all-to-all" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.2 代价：All-to-All 与负载不均
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#33" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        3.3 数据并行注意力
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_4" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        第四部分：怎么选配置
+      
+    </span>
+  </a>
+  
+    <nav class="md-nav" aria-label="第四部分：怎么选配置">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#_5" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        这些东西在哪
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#_6" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        常见追问
+      
+    </span>
+  </a>
+  
+</li>
+      
+    </ul>
+  
+</nav>
+                  </div>
+                </div>
+              </div>
+            
+          
+          
+            <div class="md-content" data-md-component="content">
+              
+              <article class="md-content__inner md-typeset">
+                
+                  
+
+
+  
+  
+
+
+<h1 id="7">笔记 7：面向服务的并行策略<a class="headerlink" href="#7" title="Permanent link">&para;</a></h1>
+<p>训练用的并行和服务用的并行，选择理由不同，而把训练直觉照搬过来，正是人们在一个两张卡就装得下的模型上开出 TP=8 的原因。训练时你并行是为了装下一个 batch、为了在墙钟时间内跑完。<strong>服务时你并行有三个截然不同的理由，而搞清楚适用的是哪一个，才决定了正确的策略。</strong></p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">并行的理由</th>
+<th style="text-align: left;">起约束的资源</th>
+<th style="text-align: left;">正确的维度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">权重装不下</td>
+<td style="text-align: left;">HBM 容量</td>
+<td style="text-align: left;">先 TP，跨机再 PP</td>
+</tr>
+<tr>
+<td style="text-align: left;">ITL 高于 SLO</td>
+<td style="text-align: left;">HBM <strong>带宽</strong>——decode 是 memory-bound 的</td>
+<td style="text-align: left;"><strong>TP</strong>——它把每卡字节数除掉</td>
+</tr>
+<tr>
+<td style="text-align: left;">KV 预算不够支撑目标并发</td>
+<td style="text-align: left;">还是 HBM 容量</td>
+<td style="text-align: left;">TP（腾出权重显存），或者更少/更短的序列</td>
+</tr>
+<tr>
+<td style="text-align: left;">吞吐低于目标，但单卡装得下</td>
+<td style="text-align: left;">单卡上什么都不缺</td>
+<td style="text-align: left;"><strong>加副本</strong>——不是加并行度</td>
+</tr>
+</tbody>
+</table>
+<p>最后一行是钱通常被浪费掉的地方。给一个本来就装得下的模型加张量并行确实能买到延迟，但单 token 成本是超线性上升的，而副本本可以线性地买到吞吐。<a href="../11_cost_modeling/">笔记 11</a> 会给这笔交易配上数字。</p>
+<div class="admonition info">
+<p class="admonition-title">溯源信息</p>
+<p>集合通信成本的估算假设机内是 NVLink 4（H100，每卡约 450 GB/s）、跨机是 400 Gbps InfiniBand（约 50 GB/s），并使用 vLLM 的小消息定制 all-reduce（约 5–10 µs）而不是通用 NCCL。这些是对你实际网络最敏感的数字——请把它们当作<strong>方法</strong>，然后测你自己的。</p>
+</div>
+<hr />
+<h2 id="_1">第一部分：张量并行<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h2>
+<h3 id="11">1.1 切分模式<a class="headerlink" href="#11" title="Permanent link">&para;</a></h3>
+<p>Megatron 式 TP 把每个权重矩阵切到多卡上，并且安排成让相邻两次矩阵乘之间只需要<strong>一次</strong>集合通信。</p>
+<pre class="mermaid"><code>flowchart LR
+    X["激活&lt;br&gt;(B × d)"] --&gt; W1["&lt;b&gt;W₁ 按列切&lt;/b&gt;&lt;br&gt;每卡持有 d × (d_ff/N)&lt;br&gt;&lt;i&gt;无需通信&lt;/i&gt;"]
+    W1 --&gt; ACT["GeLU / SwiGLU&lt;br&gt;&lt;i&gt;逐元素——保持切分状态&lt;/i&gt;"]
+    ACT --&gt; W2["&lt;b&gt;W₂ 按行切&lt;/b&gt;&lt;br&gt;每卡持有 (d_ff/N) × d&lt;br&gt;产出部分和"]
+    W2 --&gt; AR["&lt;b&gt;all-reduce&lt;/b&gt;&lt;br&gt;把部分和加起来"]
+    AR --&gt; OUT["激活&lt;br&gt;(B × d)"]</code></pre>
+<ul>
+<li><strong>MLP：</strong> <span class="arithmatex">\(W_1\)</span> 按列（输出维）切，<span class="arithmatex">\(W_2\)</span> 按行（输入维）切。中间的逐元素激活作用在已经切好的数据上，所以那里不需要通信。<span class="arithmatex">\(W_2\)</span> 之后一次 all-reduce。</li>
+<li><strong>注意力：</strong> <span class="arithmatex">\(Q\)</span>、<span class="arithmatex">\(K\)</span>、<span class="arithmatex">\(V\)</span> 投影<strong>按 head</strong> 切，输出投影按行切。输出投影之后一次 all-reduce。</li>
+<li><strong>合计：每个 Transformer 层 2 次 all-reduce。</strong></li>
+</ul>
+<p>「先列后行」的配对是全部诀窍。如果两个矩阵按同样方式切，中间就得插一次通信，次数翻倍。</p>
+<div class="admonition warning">
+<p class="admonition-title">会绊倒人的 GQA 约束</p>
+<p>注意力是<strong>按 head</strong> 切的，所以 <span class="arithmatex">\(n_{\text{kv heads}}\)</span> 必须能被 TP 度整除。Llama 3 70B 有 8 个 KV head，TP=8 时每卡正好一个。<strong>到 TP=16 时 KV head 必须被复制</strong>——两张卡持有同一个 KV head——于是每卡 KV 显存不再减半，尽管权重显存还在减。因此 TP 带来的并发收益在 <span class="arithmatex">\(\text{TP} = n_{\text{kv heads}}\)</span> 处饱和，这是一个真实且经常被忽略的天花板。</p>
+</div>
+<h3 id="12">1.2 算出通信代价<a class="headerlink" href="#12" title="Permanent link">&para;</a></h3>
+<p>每次 all-reduce 的载荷是一个激活张量：<span class="arithmatex">\(B \times N_{\text{tokens}} \times d \times 2\)</span> 字节。<strong>在 decode 里 <span class="arithmatex">\(N_{\text{tokens}} = 1\)</span></strong>，所以它很小——而这恰恰就是问题所在。</p>
+<p>对 Llama 3 70B（<span class="arithmatex">\(d = 8192\)</span>，80 层），decode、batch 32：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">量</th>
+<th style="text-align: right;">值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">每次 all-reduce 载荷</td>
+<td style="text-align: right;"><span class="arithmatex">\(32 \times 8192 \times 2 = 512\)</span> KB</td>
+</tr>
+<tr>
+<td style="text-align: left;">每个 decode step 的 all-reduce 次数</td>
+<td style="text-align: right;"><span class="arithmatex">\(80 \times 2 = 160\)</span></td>
+</tr>
+<tr>
+<td style="text-align: left;">每步搬运总字节</td>
+<td style="text-align: right;">82 MB</td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>若受带宽限制</strong>（450 GB/s，ring 因子约 1.75）</td>
+<td style="text-align: right;"><strong>约 0.18 ms</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;"><strong>若受延迟限制</strong>（每次集合通信 5–10 µs）</td>
+<td style="text-align: right;"><strong>0.8–1.6 ms</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Decode 的集合通信是受延迟约束的，不是受带宽约束的</strong>，大约差五倍。这一个观察解释了 TP 大部分的扩展行为：</p>
+<ul>
+<li>延迟项正比于<strong>层数</strong>而不是载荷大小，所以它<strong>不会</strong>随着加卡而缩小——而且还会略微增大，因为更大的 ring 有更多跳。</li>
+<li>这就是为什么小消息优化在服务里如此重要。vLLM 之所以自带一个针对小载荷的定制 all-reduce，正是因为在这种尺寸下通用 NCCL 的延迟占主导。</li>
+<li>这也是为什么 prefill 和 decode 的集合通信画像完全不同：一个 2,048 token 的 prefill chunk 每次 all-reduce 搬 32 MB，<strong>是</strong>受带宽约束的，所以同一套 TP 配置在两个阶段的行为并不一样。</li>
+</ul>
+<h3 id="13-llama-3-70b-tp">1.3 Llama 3 70B 的 TP 扩展<a class="headerlink" href="#13-llama-3-70b-tp" title="Permanent link">&para;</a></h3>
+<p>Decode 单步耗时 = 每卡字节 ÷ 带宽 + 集合通信开销，batch 32、8K 上下文：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">TP</th>
+<th style="text-align: right;">每卡权重</th>
+<th style="text-align: right;">每卡 KV</th>
+<th style="text-align: right;">每步字节</th>
+<th style="text-align: right;">访存耗时</th>
+<th style="text-align: right;">集合通信</th>
+<th style="text-align: right;"><strong>合计</strong></th>
+<th style="text-align: right;">每序列 tok/s</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">141 GB</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong>装不下</strong></td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">70.6 GB</td>
+<td style="text-align: right;">42.9 GB</td>
+<td style="text-align: right;">113.5 GB</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;">—</td>
+<td style="text-align: right;"><strong>KV 装不下</strong>（每卡只剩 1.4 GB）</td>
+<td style="text-align: right;">—</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">35.3 GB</td>
+<td style="text-align: right;">21.5 GB</td>
+<td style="text-align: right;">56.8 GB</td>
+<td style="text-align: right;">16.9 ms</td>
+<td style="text-align: right;">0.7 ms</td>
+<td style="text-align: right;">17.6 ms</td>
+<td style="text-align: right;">57</td>
+</tr>
+<tr>
+<td style="text-align: right;"><strong>8</strong></td>
+<td style="text-align: right;"><strong>17.7 GB</strong></td>
+<td style="text-align: right;"><strong>10.7 GB</strong></td>
+<td style="text-align: right;"><strong>28.4 GB</strong></td>
+<td style="text-align: right;"><strong>8.5 ms</strong></td>
+<td style="text-align: right;"><strong>1.0 ms</strong></td>
+<td style="text-align: right;"><strong>9.5 ms</strong></td>
+<td style="text-align: right;"><strong>105</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">16（单机）</td>
+<td style="text-align: right;">8.8 GB</td>
+<td style="text-align: right;"><strong>10.7 GB</strong> ← 被复制</td>
+<td style="text-align: right;">19.5 GB</td>
+<td style="text-align: right;">5.8 ms</td>
+<td style="text-align: right;">1.4 ms</td>
+<td style="text-align: right;">7.2 ms</td>
+<td style="text-align: right;">139</td>
+</tr>
+<tr>
+<td style="text-align: right;"><strong>16（两机）</strong></td>
+<td style="text-align: right;">8.8 GB</td>
+<td style="text-align: right;">10.7 GB</td>
+<td style="text-align: right;">19.5 GB</td>
+<td style="text-align: right;">5.8 ms</td>
+<td style="text-align: right;"><strong>5–8 ms</strong></td>
+<td style="text-align: right;"><strong>11–14 ms</strong></td>
+<td style="text-align: right;"><strong>71–91</strong></td>
+</tr>
+</tbody>
+</table>
+<p>两个要随时能拿出来的结论：</p>
+<ol>
+<li><strong>TP 扩展是次线性且不断衰减的。</strong> TP=2 连这个负载的 KV cache 都装不下；4→8 给到 1.85×；单机内 8→16 只给到 1.32×，因为集合通信项在增长而访存项在缩小，而且 KV head 在 TP=8 之后就不再能整除了。</li>
+<li><strong>跨两台机的 TP=16 比单机的 TP=8 更慢。</strong> 一旦离开 NVLink，集合通信开销上升约 5 倍，而它本来就是那个在增长的项。这是关于服务拓扑最重要的一个定量事实，也是「<strong>机内 TP，跨机换别的</strong>」这条标准规则的由来。</li>
+</ol>
+<h3 id="14">1.4 为什么这条网络边界如此陡峭<a class="headerlink" href="#14" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: right;">NVLink 4（机内）</th>
+<th style="text-align: right;">400 Gbps IB / RoCE（跨机）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">每卡带宽</td>
+<td style="text-align: right;">约 450 GB/s</td>
+<td style="text-align: right;">约 50 GB/s</td>
+</tr>
+<tr>
+<td style="text-align: left;">小消息延迟</td>
+<td style="text-align: right;">约 5–10 µs</td>
+<td style="text-align: right;">约 25–50 µs</td>
+</tr>
+<tr>
+<td style="text-align: left;">比值</td>
+<td style="text-align: right;"><strong>带宽 9×</strong></td>
+<td style="text-align: right;"><strong>延迟约 5×</strong></td>
+</tr>
+</tbody>
+</table>
+<p>由于 decode 的集合通信受延迟约束，真正伤人的是那 5 倍的延迟差，而它还要乘以每步 160 次集合通信。跨机的 TP 不只是「效率低一点」，它通常是<strong>净亏损</strong>——这是一个更强也更有用的说法。</p>
+<hr />
+<h2 id="_2">第二部分：流水线并行<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h2>
+<h3 id="21">2.1 机制，以及它截然不同的通信画像<a class="headerlink" href="#21" title="Permanent link">&para;</a></h3>
+<p>PP 按<strong>层</strong>切分模型：GPU 0 持有第 0–39 层，GPU 1 持有第 40–79 层。通信是每个边界上一次点对点的激活交接——一个张量，不是集合通信。</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;"></th>
+<th style="text-align: right;">TP（N=8）</th>
+<th style="text-align: right;">PP（N=2）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">每个 decode step 的通信</td>
+<td style="text-align: right;">160 次 all-reduce × 512 KB</td>
+<td style="text-align: right;"><strong>1 次 send/recv × 512 KB</strong></td>
+</tr>
+<tr>
+<td style="text-align: left;">通信模式</td>
+<td style="text-align: right;">集合、近似全互连</td>
+<td style="text-align: right;">点对点</td>
+</tr>
+<tr>
+<td style="text-align: left;">延迟敏感度</td>
+<td style="text-align: right;">极高（160 个来回）</td>
+<td style="text-align: right;">低（1 跳）</td>
+</tr>
+<tr>
+<td style="text-align: left;">能容忍以太网吗？</td>
+<td style="text-align: right;">不能</td>
+<td style="text-align: right;"><strong>能</strong></td>
+</tr>
+</tbody>
+</table>
+<p>消息数少三个数量级。<strong>这就是为什么 PP 是那个跨机的维度</strong>，也是为什么 LeaderWorkerSet 式编排要回答的那个问题——哪些 Pod 必须共处在哪个拓扑域里——答案是「TP rank 必须在一起，PP stage 可以分开」。</p>
+<h3 id="22-pp">2.2 PP 的代价：它不降低延迟<a class="headerlink" href="#22-pp" title="Permanent link">&para;</a></h3>
+<p>这是最常被漏掉的一点，而它直接由笔记 1 的算术推出。</p>
+<ul>
+<li><strong>TP=2</strong> 时，两张卡<strong>同时</strong>各读一半权重。单 token 延迟：<span class="arithmatex">\(70.6\ \text{GB} / 3.35\ \text{TB/s} = 21\)</span> ms。</li>
+<li><strong>PP=2</strong> 时，token 先过 stage 0、<strong>然后</strong>过 stage 1，两半权重是<strong>顺序</strong>读的。单 token 延迟：<span class="arithmatex">\(21 + 21 = 42\)</span> ms。</li>
+</ul>
+<p><strong>TP 把单 token 延迟除掉；PP 根本不除。</strong> PP 靠让两个 stage 同时处理不同 microbatch 来找回<strong>吞吐</strong>，但单条序列看到的是完整的串行路径。对单机内延迟敏感的部署，TP 严格占优。</p>
+<p>第二项代价是流水线气泡。<span class="arithmatex">\(P\)</span> 个 stage、<span class="arithmatex">\(M\)</span> 个在飞 microbatch 时：</p>
+<div class="arithmatex">\[
+\text{气泡占比} = \frac{P - 1}{M + P - 1}
+\]</div>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;"><span class="arithmatex">\(P\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(M = 2\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(M = 4\)</span></th>
+<th style="text-align: right;"><span class="arithmatex">\(M = 8\)</span></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">33%</td>
+<td style="text-align: right;">20%</td>
+<td style="text-align: right;">11%</td>
+</tr>
+<tr>
+<td style="text-align: right;">4</td>
+<td style="text-align: right;">60%</td>
+<td style="text-align: right;">43%</td>
+<td style="text-align: right;">27%</td>
+</tr>
+<tr>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">78%</td>
+<td style="text-align: right;">64%</td>
+<td style="text-align: right;">47%</td>
+</tr>
+</tbody>
+</table>
+<p>深流水线需要很多在飞 microbatch 才能有效率，而每个 microbatch 都要花 KV cache。<strong>PP=2 或 4 是实用的；服务里 PP=8 通常是个错误。</strong></p>
+<h3 id="23">2.3 标准拓扑<a class="headerlink" href="#23" title="Permanent link">&para;</a></h3>
+<div class="arithmatex">\[
+\text{TP} = \text{每台机器的 GPU 数} \qquad \text{PP} = \text{机器台数} \qquad \text{副本数} = \text{数据并行}
+\]</div>
+<p>一个 405B 模型在 bf16 下需要约 810 GB，所以是两台 8×H100：每台机内 TP=8，跨机 PP=2。由此产生的编排需求——一组 16 个 Pod 必须同生、在进程启动前就知道自己的 rank、并按拓扑共处——正是 <a href="https://github.com/kubernetes-sigs/lws">LeaderWorkerSet</a> 存在要表达的东西，也是 <code>LWS_LEADER_ADDRESS</code> / <code>LWS_GROUP_SIZE</code> / <code>LWS_WORKER_INDEX</code> 要在容器启动<strong>之前注入</strong>而不是在启动后<strong>发现</strong>的原因。</p>
+<hr />
+<h2 id="_3">第三部分：专家并行<a class="headerlink" href="#_3" title="Permanent link">&para;</a></h2>
+<h3 id="31-moe">3.1 MoE 为什么改变了这套算计<a class="headerlink" href="#31-moe" title="Permanent link">&para;</a></h3>
+<p>一个 MoE 层把每个 token 路由到 <span class="arithmatex">\(E\)</span> 个专家中的 <span class="arithmatex">\(k\)</span> 个。DeepSeek-V3 总参数 671B，但每个 token 只激活约 37B。对服务的推论直接来自笔记 1：<strong>decode 单步耗时就是读了多少字节，而在 EP 下，一张卡只读它所托管、且确实被选中的那些专家。</strong></p>
+<p>要注意的地方，也是值得能当场算出来的数字：<span class="arithmatex">\(E\)</span> 个专家、每 token 激活 <span class="arithmatex">\(k\)</span> 个时，一个 <span class="arithmatex">\(B\)</span> token 的 batch 触及的专家比例期望是</p>
+<div class="arithmatex">\[
+1 - \left(1 - \frac{k}{E}\right)^{B}
+\]</div>
+<p>取 <span class="arithmatex">\(E = 256\)</span>、<span class="arithmatex">\(k = 8\)</span>：</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: right;">Batch <span class="arithmatex">\(B\)</span></th>
+<th style="text-align: right;">期望触及的专家数</th>
+<th style="text-align: right;">读到的专家权重比例</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;"><strong>3%</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">57</td>
+<td style="text-align: right;">22%</td>
+</tr>
+<tr>
+<td style="text-align: right;">32</td>
+<td style="text-align: right;">163</td>
+<td style="text-align: right;">64%</td>
+</tr>
+<tr>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;">222</td>
+<td style="text-align: right;"><strong>87%</strong></td>
+</tr>
+<tr>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">256</td>
+<td style="text-align: right;">100%</td>
+</tr>
+</tbody>
+</table>
+<p><strong>MoE 在 decode 上的带宽优势在小 batch 时巨大，到 batch 64 基本就没了。</strong> 这是关于 MoE 服务最有用、也最少被引用的事实之一：<strong>MoE 模型在低并发下表现得像小模型，在高并发下表现得像大模型</strong>，所以<a href="../02_batching/">笔记 2</a> 里那个吞吐/延迟曲面在这里形状完全不同。</p>
+<h3 id="32-all-to-all">3.2 代价：All-to-All 与负载不均<a class="headerlink" href="#32-all-to-all" title="Permanent link">&para;</a></h3>
+<p>EP 的通信是把 token <strong>all-to-all</strong> 分发到托管专家的 GPU、再做一次配套的合并，每个 MoE 层两次。有两个性质让它比 TP 的 all-reduce 更难：</p>
+<ul>
+<li><strong>它是突发且数据相关的。</strong> 任一链路上的流量取决于路由，而路由取决于 token。你无法静态地均衡它。</li>
+<li><strong>专家负载是倾斜的。</strong> 真实路由器会把流量集中到一部分专家上，于是最慢的那张卡决定了单步耗时。无辅助损失的负载均衡、热专家冗余副本、专家放置再平衡，都是为了对抗这件事而存在的。</li>
+</ul>
+<p>实际推论是：EP 配置对流量分布的敏感度远高于 TP 配置，一个在均匀合成 prompt 上跑分很好的 EP 部署，在真实流量上可能明显退化。</p>
+<h3 id="33">3.3 数据并行注意力<a class="headerlink" href="#33" title="Permanent link">&para;</a></h3>
+<p>一个值得知道的现代拐点，因为它看起来像自相矛盾，直到你明白原因。MLA 模型每 token 缓存的是<strong>一个</strong> latent 而不是逐 head 的 K 和 V，所以<strong>没有 head 维度可切</strong>——套用 TP 会逼每个 rank 都持有一份完整的 KV cache，把 KV 显存乘以 TP 度。</p>
+<p>答案是 <strong>DP attention</strong>：注意力块里每个 rank 处理<strong>不同的一批序列</strong>（因此只持有自己那批序列的 KV），而 MoE 层在同一批 rank 上用专家并行。这是「<strong>正确的并行维度是层的属性，不是模型的属性</strong>」这条通则最清楚的例子，vLLM 和 SGLang 都为 DeepSeek 级模型支持这种组合。</p>
+<hr />
+<h2 id="_4">第四部分：怎么选配置<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h2>
+<pre class="mermaid"><code>flowchart TD
+    A["模型 + SLO + 硬件"] --&gt; B{"单卡装得下&lt;br&gt;权重吗？"}
+    B --&gt;|能| C{"TP=1 时 ITL&lt;br&gt;满足 SLO 吗？"}
+    C --&gt;|满足| C1["&lt;b&gt;TP=1，用副本扩展&lt;/b&gt;&lt;br&gt;单 token 成本最低"]
+    C --&gt;|不满足| C2["&lt;b&gt;提高 TP 直到满足 SLO&lt;/b&gt;&lt;br&gt;每提一档都在花单 token 成本"]
+    B --&gt;|不能| D{"单机内&lt;br&gt;装得下吗？"}
+    D --&gt;|能| D1["&lt;b&gt;TP = 刚好装得下的最小值&lt;/b&gt;&lt;br&gt;之后只为 SLO 再提"]
+    D --&gt;|不能| E["&lt;b&gt;TP = 每机 GPU 数&lt;/b&gt;&lt;br&gt;&lt;b&gt;PP = 机器台数&lt;/b&gt;&lt;br&gt;绝不跨机做 TP"]
+    E --&gt; F{"是 MoE 模型吗？"}
+    F --&gt;|是| F1["&lt;b&gt;专家层用 EP&lt;/b&gt;&lt;br&gt;若是 MLA 再加 DP attention"]
+    F --&gt;|否| F2["确认 n_kv_heads % TP == 0&lt;br&gt;否则 KV 不再继续切分"]</code></pre>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">配置</th>
+<th style="text-align: left;">什么时候是对的</th>
+<th style="text-align: left;">什么时候是错的</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">TP=1 + 副本</td>
+<td style="text-align: left;">装得下且满足 SLO</td>
+<td style="text-align: left;">只要这两条成立就永远不错——它是成本下界</td>
+</tr>
+<tr>
+<td style="text-align: left;">TP = 刚好装得下</td>
+<td style="text-align: left;">单卡装不下</td>
+<td style="text-align: left;">—</td>
+</tr>
+<tr>
+<td style="text-align: left;">TP &gt; 最小值</td>
+<td style="text-align: left;">ITL SLO 要求</td>
+<td style="text-align: left;">为了追吞吐——副本更便宜且线性扩展</td>
+</tr>
+<tr>
+<td style="text-align: left;">跨机 TP</td>
+<td style="text-align: left;">几乎从不</td>
+<td style="text-align: left;">集合通信开销通常超过访存收益</td>
+</tr>
+<tr>
+<td style="text-align: left;">跨机 PP</td>
+<td style="text-align: left;">模型超出单机</td>
+<td style="text-align: left;">在机内——那里 TP 严格更好</td>
+</tr>
+<tr>
+<td style="text-align: left;">PP ≥ 8</td>
+<td style="text-align: left;">服务里很少</td>
+<td style="text-align: left;">即便 8 个 microbatch 气泡也 ≥ 47%</td>
+</tr>
+<tr>
+<td style="text-align: left;">EP</td>
+<td style="text-align: left;">专家数多的 MoE</td>
+<td style="text-align: left;">稠密模型</td>
+</tr>
+</tbody>
+</table>
+<h3 id="_5">这些东西在哪<a class="headerlink" href="#_5" title="Permanent link">&para;</a></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">关注点</th>
+<th style="text-align: left;">文件</th>
+<th style="text-align: left;">符号</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">并行配置与校验</td>
+<td style="text-align: left;"><code>vllm/config.py</code></td>
+<td style="text-align: left;"><code>ParallelConfig</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">进程组、rank 分配</td>
+<td style="text-align: left;"><code>vllm/distributed/parallel_state.py</code></td>
+<td style="text-align: left;"><code>init_distributed_environment</code>、<code>get_tp_group</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">切分后的线性层</td>
+<td style="text-align: left;"><code>vllm/model_executor/layers/linear.py</code></td>
+<td style="text-align: left;"><code>ColumnParallelLinear</code>、<code>RowParallelLinear</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">小消息快速 all-reduce</td>
+<td style="text-align: left;"><code>vllm/distributed/device_communicators/custom_all_reduce.py</code></td>
+<td style="text-align: left;"><code>CustomAllreduce</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">流水线 stage 划分</td>
+<td style="text-align: left;"><code>vllm/distributed/utils.py</code></td>
+<td style="text-align: left;"><code>get_pp_indices</code></td>
+</tr>
+</tbody>
+</table>
+<p>读 <code>RowParallelLinear.forward</code> 是最快看到第 1.2 节算的那次 all-reduce 的方式——它就是那个函数的最后一行。</p>
+<div class="admonition quote">
+<p class="admonition-title">把这段说出来</p>
+<p>张量并行是延迟场景的默认选择，因为 decode 是显存带宽受限的，而 TP 是唯一能把每张卡必须读的字节数除掉的维度——70B 上 TP=8 把每卡读取从 141 GB 降到 17.7 GB。代价是每层两次 all-reduce、每个 decode step 共 160 次，而每次只携带约 512 KB，所以 decode 的集合通信是<strong>受延迟约束</strong>而不是受带宽约束的：NVLink 上每步约 1 ms，跨机是它的五倍。这就是为什么 TP 要留在一个 NVLink 域内——跨两台机的 TP=16 明显比单机 TP=8 更慢——也是为什么流水线并行（每个 stage 一次点对点交接，而不是 160 次集合通信）才是那个跨越主机边界的维度。而代价是：TP 会把单 token 延迟除掉，PP 不会——PP 下 token 仍然串行地穿过每一个 stage，所以 PP 买到的是吞吐和容量，永远不是延迟。</p>
+</div>
+<hr />
+<h2 id="_6">常见追问<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h2>
+<p><strong>1. 为什么 TP 是延迟敏感服务的默认选择？</strong>
+因为 decode 是显存带宽受限的，而 TP 是唯一能把每张卡关键路径上的字节数除掉的维度。70B 上 TP=8 把每卡读取从 141 GB 降到 17.7 GB，访存项从约 42 ms 降到约 5.3 ms。PP 做不到这件事——token 仍然串行穿过每个 stage，路径上的总字节数不变。副本也做不到；它是在延迟不变的前提下增加吞吐。</p>
+<p><strong>2. 算一下 70B 在 decode 下 TP=8 的通信代价。</strong>
+每层两次 all-reduce × 80 层 = 每步 160 次。每次携带 <span class="arithmatex">\(B \times d \times 2\)</span> 字节；batch 32、<span class="arithmatex">\(d = 8192\)</span> 时是 512 KB，全步合计 82 MB。按约 450 GB/s、ring 因子约 1.75，带宽代价只有约 0.18 ms；但每次集合通信 5–10 µs 的延迟意味着延迟代价是 0.8–1.6 ms。所以它受延迟约束约 5 倍——这就是为什么<strong>层数</strong>比载荷大小更要紧，也是为什么小消息 all-reduce 优化值得拥有。</p>
+<p><strong>3. 模型什么时候需要多机服务？越过那条边界什么会坏掉？</strong>
+当「权重 + 一个可用的 KV 预算」超过单机的聚合 HBM 时——8×H100 约 640 GB，所以 bf16 的 405B（约 810 GB）越线了，而 70B（141 GB）远远没有。坏掉的是 TP：网络从约 450 GB/s、约 5 µs 掉到约 50 GB/s、约 25–50 µs，而 decode 的集合通信受延迟约束、每步又有 160 次，所以跨机 TP 通常是净亏损。解法是换维度——机内 TP、跨机 PP——而随之而来的编排需求是「一组 Pod 同生、且在进程启动前就有 rank 身份」，这恰恰是 LeaderWorkerSet 提供的。</p>
+<p><strong>4. 为什么不在单机内用流水线并行？</strong>
+因为在那里 TP 严格更好。TP 把单 token 延迟按并行度除掉；PP 完全不除，还额外加了 <span class="arithmatex">\((P-1)/(M+P-1)\)</span> 的气泡——即便 PP=2、4 个 microbatch 也有 20%。PP 唯一的优势是极小的通信量，而当 NVLink 让 TP 的集合通信足够便宜时，这个优势毫无意义。PP 恰恰是在互联很差时才赢得自己的位置。</p>
+<p><strong>5. 我们把 TP 从 4 提到 8，只拿到 1.8×——剩下的去哪了？</strong>
+一部分在集合通信项上，它随 ring 变大而增长、而访存项在缩小——TP=8 时集合通信约占 9.5 ms 单步里的 1 ms。一部分在注意力和逐元素运算上，它们切不干净。而如果你跑的是只有 8 个 KV head 的 Llama 3，越过 TP=8 之后 KV 显存<strong>完全不再</strong>被除掉，因为 KV head 那时必须被复制。在下结论之前，请用 NVLink 计数器或 profiler 确认集合通信实际耗时是多少；2 倍投入拿到 1.8× 接近预期，不是 bug 的证据。</p>
+<p><strong>6. 服务一个 MoE 模型有什么不同？</strong>
+每个 decode step 的权重流量取决于这个 batch 触及了多少<strong>不同的</strong>专家，而不是总参数量，所以 MoE 模型在低 batch 下表现得像小模型、高 batch 下像大模型。256 专家、top-8 时，batch 1 触及 3% 的专家，batch 64 触及 87%。通信性质也变了：专家并行意味着每个 MoE 层做 all-to-all 分发与合并，它是突发且数据相关的而不是均匀的，而专家负载不均会让最慢的 GPU 决定单步耗时——所以真实流量的表现可能比均匀合成 prompt 差得多。</p>
+<p><strong>7. 你的模型单卡装得下，但吞吐只有目标的一半。选 TP=2 还是两个副本？</strong>
+基本永远选两个副本。它们在单 token 成本不变的前提下把吞吐线性翻倍；而 TP=2 买到的是你并不需要的、大约 1.9× 的延迟改善，还要用两张卡去服务一张卡装得下的东西——这会<strong>推高</strong>单 token 成本。只有在 TP=1 时 ITL SLO 不达标、或者模型装不下时，TP 才是答案。把「我需要更多吞吐」和「我需要更多并行」混为一谈，是服务里最常见、也最昂贵的配置错误。</p>
+<p><strong>8. 为什么 MLA 模型用数据并行注意力而不是张量并行注意力？</strong>
+MLA 每 token 缓存的是一个共享的低秩 latent 而不是逐 head 的 K 和 V，所以<strong>没有 head 维度可切</strong>。套用 TP 会逼每个 rank 持有一份完整的 KV cache，把 KV 显存乘以 TP 度，摧毁 MLA 存在的意义——那个容量优势。DP attention 改为给每个 rank 一批<strong>不同的序列</strong>，于是每个 rank 只持有自己的 KV，而 MoE 层在同一批 rank 上用专家并行。这最清楚地说明了：<strong>正确的并行维度是层的属性，不是模型的属性。</strong></p>
+
+
+
+
+
+
+
+
+
+
+
+
+                
+              </article>
+            </div>
+          
+          
+<script>var target=document.getElementById(location.hash.slice(1));target&&target.name&&(target.checked=target.name.startsWith("__tabbed_"))</script>
+        </div>
+        
+          <button type="button" class="md-top md-icon" data-md-component="top" hidden>
+  
+  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M13 20h-2V8l-5.5 5.5-1.42-1.42L12 4.16l7.92 7.92-1.42 1.42L13 8z"/></svg>
+  回到页面顶部
+</button>
+        
+      </main>
+      
+        <footer class="md-footer">
+  
+  <div class="md-footer-meta md-typeset">
+    <div class="md-footer-meta__inner md-grid">
+      <div class="md-copyright">
+  
+  
+    Made with
+    <a href="https://squidfunk.github.io/mkdocs-material/" target="_blank" rel="noopener">
+      Material for MkDocs
+    </a>
+  
+</div>
+      
+    </div>
+  </div>
+</footer>
+      
+    </div>
+    <div class="md-dialog" data-md-component="dialog">
+      <div class="md-dialog__inner md-typeset"></div>
+    </div>
+    
+    
+    
+      
+      
+      <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.top", "navigation.tracking", "search.suggest", "search.highlight", "content.code.copy"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "\u5df2\u590d\u5236", "clipboard.copy": "\u590d\u5236", "search.result.more.one": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.more.other": "\u5728\u8be5\u9875\u4e0a\u8fd8\u6709 # \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.none": "\u6ca1\u6709\u627e\u5230\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.one": "\u627e\u5230 1 \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.other": "# \u4e2a\u7b26\u5408\u6761\u4ef6\u7684\u7ed3\u679c", "search.result.placeholder": "\u952e\u5165\u4ee5\u5f00\u59cb\u641c\u7d22", "search.result.term.missing": "\u7f3a\u5c11", "select.version": "\u9009\u62e9\u5f53\u524d\u7248\u672c"}, "version": null}</script>
+    
+    
+      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      
+        <script src="../../javascripts/mathjax.js"></script>
+      
+        <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+      
+    
+  </body>
+</html>
