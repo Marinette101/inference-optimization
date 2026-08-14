@@ -1,0 +1,103 @@
+site_name: "LLM Inference Performance & Cost Optimization"
+site_description: "A first-principles, quantitative field guide to TTFT, inter-token latency, throughput, and cost per token on GPU and TPU"
+site_author: "linghuanym"
+site_url: "https://marinette101.github.io/inference-optimization/"
+
+repo_url: "https://github.com/vllm-project/vllm"
+repo_name: "vllm-project/vllm"
+
+nav:
+  - Problem Statement & Curriculum: index.md
+  - Note 1 - Prefill vs Decode - Two Different Machines: 01_prefill_vs_decode.md
+  - Note 2 - Batching - The Throughput/Latency Surface: 02_batching.md
+  - Note 3 - KV Cache - The Real Capacity Constraint: 03_kv_cache.md
+  - Note 4 - The Diagnostic Playbook: 04_diagnostic_playbook.md
+  - Note 5 - Quantization - What Each Kind Actually Buys: 05_quantization.md
+  - Note 6 - Attention Kernels - FlashAttention and Online Softmax: 06_attention_kernels.md
+  - Note 7 - Parallelism for Serving: 07_parallelism.md
+  - Note 8 - Speculative Decoding: 08_speculative_decoding.md
+  - Note 9 - Confidential Computing Overhead: 09_confidential_computing.md
+  - Note 10 - Disaggregated Prefill/Decode Serving: 10_disaggregated_serving.md
+  - Note 11 - Cost Modeling: 11_cost_modeling.md
+  - Note 12 - The Hands-On Lab: 12_hands_on_lab.md
+  - Appendix A - Numbers You Should Know Cold: appendix_numbers.md
+  - Appendix B - Interview Readiness Checklist: appendix_interview_checklist.md
+  - Appendix C - Primary Source Reading List: appendix_reading_list.md
+
+theme:
+  name: material
+  language: en
+  palette:
+    # Light mode toggle
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: deep orange
+      accent: blue
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    # Dark mode toggle
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: deep orange
+      accent: blue
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.top
+    - navigation.tracking
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+
+plugins:
+  - search
+  - i18n:
+      docs_structure: folder
+      languages:
+        - locale: en
+          default: true
+          name: English
+          build: true
+        - locale: zh
+          name: 简体中文
+          build: true
+          nav_translations:
+            Problem Statement & Curriculum: 问题陈述与课程大纲
+            Note 1 - Prefill vs Decode - Two Different Machines: 笔记 1 - Prefill 与 Decode：两台不同的机器
+            Note 2 - Batching - The Throughput/Latency Surface: 笔记 2 - 批处理：吞吐/延迟曲面
+            Note 3 - KV Cache - The Real Capacity Constraint: 笔记 3 - KV Cache：真正的容量约束
+            Note 4 - The Diagnostic Playbook: 笔记 4 - 诊断手册
+            Note 5 - Quantization - What Each Kind Actually Buys: 笔记 5 - 量化：每一种到底买到了什么
+            Note 6 - Attention Kernels - FlashAttention and Online Softmax: 笔记 6 - 注意力内核：FlashAttention 与在线 Softmax
+            Note 7 - Parallelism for Serving: 笔记 7 - 面向服务的并行策略
+            Note 8 - Speculative Decoding: 笔记 8 - 投机解码
+            Note 9 - Confidential Computing Overhead: 笔记 9 - 机密计算的开销落在哪里
+            Note 10 - Disaggregated Prefill/Decode Serving: 笔记 10 - Prefill/Decode 分离式服务
+            Note 11 - Cost Modeling: 笔记 11 - 成本建模
+            Note 12 - The Hands-On Lab: 笔记 12 - 动手实验手册
+            Appendix A - Numbers You Should Know Cold: 附录 A - 必须背下来的数字
+            Appendix B - Interview Readiness Checklist: 附录 B - 面试就绪自查清单
+            Appendix C - Primary Source Reading List: 附录 C - 一手资料阅读清单
+
+markdown_extensions:
+  - admonition
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.arithmatex:
+      generic: true
+  - pymdownx.details
+  - tables
+  - toc:
+      permalink: true
+
+extra_css:
+  - stylesheets/custom.css
+
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js
